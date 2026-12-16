@@ -412,3 +412,19 @@ input[type=date].empty:focus::-webkit-datetime-edit { color: inherit; }
 .sync-st.st-error { color: var(--warn, #d97706); }
 .ok-note { display: flex; gap: 6px; align-items: center; color: var(--ok, #0f9d58); }
 .ok-note .ic { width: 18px; height: 18px; }
+
+/* ---------- how-to guide ---------- */
+.guide { height: 100dvh; overflow: hidden; display: grid; grid-template-rows: auto 1fr auto auto; gap: 14px; max-width: 520px; margin: 0 auto; padding: calc(10px + env(safe-area-inset-top)) 0 calc(22px + env(safe-area-inset-bottom)); }
+.g-skip { justify-self: start; margin-inline: 14px; }
+.g-track { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain; }
+.g-track::-webkit-scrollbar { display: none; }
+.g-slide { flex: 0 0 100%; scroll-snap-align: start; display: grid; align-content: center; justify-items: center; gap: 14px; padding: 0 28px; text-align: center; }
+.g-slide h1 { font-size: 26px; margin: 4px 0 0; }
+.g-slide p { font-size: 17px; line-height: 1.6; color: var(--mute); margin: 0; max-width: 380px; }
+.g-mascot { width: 190px; height: auto; }
+.g-art { width: 128px; height: 128px; border-radius: 40px; display: grid; place-items: center; background: color-mix(in srgb, var(--g) 16%, var(--card)); color: var(--g); }
+.g-art .ic { width: 64px; height: 64px; stroke-width: 1.8; }
+.g-dots { display: flex; justify-content: center; gap: 7px; }
+.g-dots i { width: 8px; height: 8px; border-radius: 9px; background: var(--line); transition: width .2s, background .2s; }
+.g-dots i.on { width: 22px; background: var(--c); }
+.g-next { margin: 0 20px; }

@@ -6,7 +6,7 @@ import * as sync from './sync.js';
 import { icon, LOGO, MASCOT } from './icons.js';
 import { analyze } from './parse.js';
 import { extractFile } from './extract.js';
-const APP_VERSION = '0.7.0';
+const APP_VERSION = '0.8.0';
 import { APP_NAME, TYPES, SUBJECTS, extraColor, THEMES, GRADES, CHEERS, DONE_CHEERS, pick } from './content.js';
 
 const S = load();
@@ -90,7 +90,7 @@ window.addEventListener('popstate', e => {
 const TAB_VIEWS = ['home', 'calendar', 'timetable', 'settings'];
 function render() {
   applyTheme();
-  const screens = { welcome, onbKid, onbParent, home, calendar, timetable, eventForm, eventPage, settings };
+  const screens = { welcome, onbKid, onbParent, guide, home, calendar, timetable, eventForm, eventPage, settings };
   if (!S.me && !['welcome', 'onbKid', 'onbParent'].includes(view.name)) view = { name: 'welcome', p: {} };
   $('#view').innerHTML = screens[view.name](view.p);
   $('#view').dataset.view = view.name;
@@ -197,6 +197,48 @@ function onbParent() {
     <button class="btn link" data-act="go" data-v="welcome">חזרה</button>
   </section>`;
 }
+
+// ---------- how-to guide (first open, and from settings) ----------
+const meKey = () => S.me ? (S.me.role === 'kid' ? S.me.kidId : S.me.parentId) : '';
+const startView = () => (S.guideSeen?.[meKey()] ? 'home' : 'guide');
+function guideSlides() {
+  const k = kid();
+  const n = S.me?.role === 'kid' && k ? k.name : '';
+  const art = (ic, col) => `<div class="g-art" style="--g:${col}">${icon(ic)}</div>`;
+  if (isParent()) return [
+    [MASCOT('g-mascot'), 'שלום להורים!', 'תכנוני עוזר לילדים לתכנן את הלמידה לקראת מבחנים, עבודות וקריאת ספרים. הילדים מנהלים את התכנית בעצמם, ואתם רואים אותה.'],
+    [art('user', '#2f6ff0'), 'רואים את כל הילדים', 'אם יש לכם יותר מילד אחד, בוחרים למעלה במסך את הילד שרוצים לראות. כל ילד שנרשם עם קוד המשפחה מופיע כאן לבד.'],
+    [art('check', '#0fa08c'), 'מה הספיקו היום', 'בכרטיס "היום של…" רואים את המשימות של היום ומה כבר סומן ב-V. מחליקים את הכרטיס לצדדים כדי לראות ימים אחרים.'],
+    [art('calendar', '#ee7d0e'), 'לוח שנה ומערכת', 'בלוח השנה מסומנים כל המבחנים וההגשות, ואפשר גם להדפיס אותו. בטאב "מערכת" רואים את מערכת השעות.'],
+    [art('sparkle', '#e5397a'), 'למה רק לצפות?', 'כדי שהאחריות תישאר אצל הילדים. אם הגיעה אליכם הודעה מהמורה, שלחו אותה לילד בוואטסאפ, והוא יוסיף אותה.'],
+  ];
+  return [
+    [MASCOT('g-mascot'), `${n ? `היי ${esc(n)}, ` : ''}אני תכנוני!`, `אני אעזור לך להתכונן למבחנים, לעבודות ולקריאת ספרים, צעד קטן כל יום. ככה זה עובד:`],
+    [art('plus', '#2f6ff0'), 'מוסיפים אירוע', `לוחצים על ה-+ למטה ומדביקים את ההודעה מהמורה, או מצרפים צילום או קובץ. אני קורא אותה וממלא את הפרטים: מה, באיזה מקצוע ומתי.`],
+    [art('sparkle', '#7552e6'), 'בונים תכנית', `לוחצים "בנה לי תכנית לימוד", ואני מחלק את החומר למשימות קטנות על פני הימים שנשארו. לפני מבחן אני תמיד משאיר יום לחזרה.`],
+    [art('check', '#0fa08c'), 'מסמנים V', `כל יום מחכות לך המשימות בכרטיס "היום שלי". סיימת? מסמנים V וחוגגים! מחליקים את הכרטיס לצדדים כדי לראות מה יש מחר.`],
+    [art('calendar', '#ee7d0e'), 'לוח שנה וימים חופשיים', `בלוח השנה רואים את כל החודש. יש יום שבו ${G('אתה לא יכול', 'את לא יכולה')} ללמוד? מקישים עליו ומסמנים אותו כחופשי, ואני מסדר את התכנית מחדש.`],
+    [art('table', '#16a34a'), 'מערכת שעות', `בטאב "מערכת" ממלאים פעם אחת את מערכת השעות, ואז בכל ערב אני מזכיר מה יש מחר, כדי שיהיה קל לארוז את התיק.`],
+    [art('bell', '#e5397a'), 'תזכורות', `בהגדרות מפעילים תזכורות ובוחרים שעה, ואני אזכיר לך מה מחכה לך היום. שם נמצא גם קוד המשפחה, כדי שההורים יוכלו לראות את התכנית.`],
+  ];
+}
+function guide(p) {
+  const slides = guideSlides();
+  return `<section class="guide">
+    <button class="btn link g-skip" data-act="guide-done">${p.again ? 'סגירה' : 'דילוג'}</button>
+    <div class="g-track" id="g-track">${slides.map(([art, h, t], i) => `<article class="g-slide" data-i="${i}">${art}<h1>${h}</h1><p>${t}</p></article>`).join('')}</div>
+    <div class="g-dots">${slides.map((_, i) => `<i class="${i ? '' : 'on'}"></i>`).join('')}</div>
+    <button class="btn big g-next" data-act="guide-next">הבא</button>
+  </section>`;
+}
+function guideIndex() { const t = $('#g-track'); return t ? Math.round(Math.abs(t.scrollLeft) / t.clientWidth) : 0; }
+function guideSync() {
+  const t = $('#g-track'); if (!t) return;
+  const i = guideIndex(), last = t.children.length - 1;
+  document.querySelectorAll('.g-dots i').forEach((d, j) => d.classList.toggle('on', j === i));
+  const b = $('.g-next'); if (b) { b.textContent = i >= last ? 'יאללה, מתחילים!' : 'הבא'; b.dataset.act = i >= last ? 'guide-done' : 'guide-next'; }
+}
+document.addEventListener('scroll', e => { if (e.target.id === 'g-track') guideSync(); }, true);
 
 // ---------- home ----------
 function kidSwitcher(inHead) {
@@ -665,6 +707,11 @@ function settings() {
         ${isParent() ? '' : `<button class="btn link" data-act="join-family">יש לאחים קוד משפחה אחר? מצטרפים אליו</button>`}
       </section>
       <section class="card">
+        <h2>${icon('sparkle')} איך משתמשים בתכנוני?</h2>
+        <p class="note">הסבר קצר על כל מה שאפשר לעשות באפליקציה.</p>
+        <button class="btn ghost" data-act="guide-open">להסבר</button>
+      </section>
+      <section class="card">
         <h2>${icon('phone')} התקנה בטלפון</h2>
         <p>הקישור לשליחה לבני המשפחה: <b dir="ltr">tinyurl.com/tichnuni</b> <button class="btn small" data-act="copy-link">העתקה</button></p>
         ${standalone ? `<p>האפליקציה מותקנת. ${icon('check')}</p>` : ios ? `<ol class="steps"><li>פותחים את הקישור ב-Safari</li><li>לוחצים על כפתור השיתוף ${icon('share')}</li><li>בוחרים "הוספה למסך הבית"</li></ol>` :
@@ -754,6 +801,9 @@ function chime(big = false) {
 // ---------- actions ----------
 const actions = {
   tab: el => { draft = null; if (el.dataset.v === 'home') homeDay = null; if (el.dataset.v === 'add') go('eventForm', {}); else go(el.dataset.v); },
+  'guide-next': () => { const t = $('#g-track'); t.children[Math.min(guideIndex() + 1, t.children.length - 1)].scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth', inline: 'start', block: 'nearest' }); window.scrollTo(0, 0); },
+  'guide-done': () => { (S.guideSeen ||= {})[meKey()] = 1; save(); if (view.p.again) history.back(); else go('home', {}, true); },
+  'guide-open': () => go('guide', { again: 1 }),
   go: el => { if (el.dataset.v !== 'welcome') draft = null; go(el.dataset.v); },
   back: () => { draft = null; if (depth > 0) history.back(); else go('home', {}, true); },
   close: () => closeSheet(),
@@ -782,7 +832,7 @@ const actions = {
     save(); draft = null;
     sync.markMine(id); sync.start();
     splash(true);
-    go('home', {}, true);
+    go(startView(), {}, true);
   },
   'onb-parent-save': async () => {
     const name = $('#f-name').value.trim();
@@ -797,14 +847,14 @@ const actions = {
     S.me = { role: 'parent', parentId: id, name };
     save(); sync.start();
     splash(true);
-    go('home', {}, true);
+    go(startView(), {}, true);
   },
   switch: el => {
     const { role, id } = el.dataset;
     if (role === 'parent' && !S.parents.some(p => p.id === id)) return;
     S.me = role === 'kid' ? { role, kidId: id } : { role, parentId: id, name: S.parents.find(p => p.id === id)?.name };
     save(); if (role === 'kid') sync.markMine(id);
-    splash(true); go('home', {}, true);
+    splash(true); go(startView(), {}, true);
   },
   'add-user': () => { S.me = null; save(); draft = null; go('welcome', {}, true); },
   wipe: () => confirmSheet('למחוק הכל?', '<p>כל האירועים, התכניות והמשתמשים במכשיר הזה יימחקו.</p>', 'כן, למחוק', () => { reset(); location.reload(); }, true),
@@ -1240,7 +1290,7 @@ if (S.me) {
   // A new day: move nothing automatically, but drop tasks of events that were deleted.
   for (const t of Object.values(S.tasks)) if (!S.events[t.eventId]) delete S.tasks[t.id];
   save();
-  view = { name: 'home', p: {} };
+  view = { name: startView(), p: {} };
 } else view = { name: 'welcome', p: {} };
 try { history.replaceState(view, ''); } catch { }
 render();
