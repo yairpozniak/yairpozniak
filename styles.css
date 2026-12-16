@@ -377,3 +377,6 @@ html, body { overflow-x: clip; }
 /* An empty date field shows nothing (not dd.mm.yyyy) until a date is picked. */
 input[type=date].empty::-webkit-datetime-edit { color: transparent; }
 input[type=date].empty:focus::-webkit-datetime-edit { color: inherit; }
+.file .odd { color: light-dark(#b45309, #fdba74); font-weight: 600; display: inline-flex; gap: 3px; align-items: center; }
+.file .odd .ic { width: 13px; height: 13px; }
+.file:has(.odd) { border-color: color-mix(in srgb, var(--warn) 60%, transparent); }

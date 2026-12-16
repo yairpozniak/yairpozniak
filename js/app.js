@@ -5,7 +5,7 @@ import { load, save, reset, uid, newFamilyCode, putFile, getFile, delFile, shrin
 import { icon, LOGO, MASCOT } from './icons.js';
 import { analyze } from './parse.js';
 import { extractFile } from './extract.js';
-const APP_VERSION = '0.5.3';
+const APP_VERSION = '0.5.4';
 import { APP_NAME, TYPES, SUBJECTS, extraColor, THEMES, GRADES, CHEERS, DONE_CHEERS, pick } from './content.js';
 
 const S = load();
@@ -344,7 +344,7 @@ function eventForm(p) {
 function fileListHTML() {
   const items = (draft.files || []).map((f, i) => `<div class="file">
       ${f.mime.startsWith('image/') ? `<img data-file="${esc(f.id)}" alt="">` : `<span class="fi">${icon('file')}</span>`}
-      <span>${esc(f.name)}</span>${f.reading ? `<small class="reading">קורא…</small>` : ''}
+      <span>${esc(f.name)}</span>${f.reading ? `<small class="reading">קורא…</small>` : ''}${f.odd ? `<small class="odd">${icon('warn')} לא נראה קשור</small>` : ''}
       <button type="button" class="icon-btn" data-act="frm-del-file" data-v="${i}" aria-label="מחיקה">${icon('x')}</button></div>`).join('');
   return items ? `<div class="files">${items}</div>` : '';
 }
@@ -451,10 +451,17 @@ async function addFiles(list) {
     if (!readable) { if (rec.mime.startsWith('image/')) imgs++; continue; }
     const res = await extractFile(blob, rec.name, rec.mime);
     delete rec.reading;
-    if (res?.text?.trim() || res?.links?.length) { rec.text = res.text.slice(0, 40000); rec.links = res.links; read++; } else failed++;
+    if (res?.text?.trim() || res?.links?.length) {
+      rec.text = res.text.slice(0, 40000); rec.links = res.links; read++;
+      // Nothing about studying in it? Probably the wrong file.
+      const a = analyze(rec.text, { today: D.today(), extraSubjects: kid()?.subjects || [] }) || {};
+      if (!(a.type || a.subject || a.items?.length || a.pages?.length || a.words?.length)) rec.odd = true;
+    } else failed++;
   }
+  const odd = fresh.some(([rec]) => rec.odd);
   if (read || failed) { analyzeDraft(); rerenderDetails(); }
-  if (read) toast(read === 1 ? 'קראתי את הקובץ!' : 'קראתי את הקבצים!');
+  if (odd) toast('המממ... אני חושב שהעליתם קובץ לא נכון 🙂 בדקו שוב', 5000);
+  else if (read) toast(read === 1 ? 'קראתי את הקובץ!' : 'קראתי את הקבצים!');
   else if (failed) toast('את הקובץ שמרתי, אבל לא הצלחתי לקרוא אותו');
   else if (imgs && !(draft.message || '').trim()) toast('את התמונה שמרתי. כדי שאבין מה ללמוד, כדאי להדביק גם את הטקסט');
   else toast(list.length === 1 ? 'הקובץ נוסף' : 'הקבצים נוספו');
@@ -621,12 +628,12 @@ function confirmSheet(title, text, ok, fn, danger = false) {
 }
 
 let toastTimer;
-function toast(text) {
+function toast(text, ms = 2600) {
   const t = $('#toast');
   t.textContent = text;
   t.classList.add('show');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => t.classList.remove('show'), 2600);
+  toastTimer = setTimeout(() => t.classList.remove('show'), ms);
 }
 
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
