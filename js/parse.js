@@ -2,17 +2,45 @@
 // what the event is: type, subject, date, pages and exercises.
 import { addDays, weekday, pad } from './dates.js';
 
-const SUBJECT_WORDS = [
-  ['מתמטיקה', /מתמטיקה|חשבון|גאומטרי|הנדסה/],
-  ['שפה', /(?<![\u05d0-\u05ea])שפה(?![\u05d0-\u05ea])|עברית|לשון|הבנת הנקרא/],
-  ['אנגלית', /אנגלית|english/i],
-  ['מדעים', /מדעים|מדע(?![\u05d0-\u05ea])|מדע וטכנולוגיה/],
-  ['תנ״ך', /תנ["״']?ך|תורה/],
-  ['היסטוריה', /היסטוריה/],
-  ['גאוגרפיה', /גאוגרפיה|גיאוגרפיה/],
-  ['מולדת וחברה', /מולדת|חברה ואזרחות|מולד"?ת/],
-  ['ערבית', /ערבית/],
-];
+// For each subject: its names (strong), and words that only hint at it (weak, e.g.
+// "הבנת הנקרא" also appears in English homework).
+const NB = '(?<![א-ת])', NA = '(?![א-ת])';
+const SUBJECTS = [
+  ['מתמטיקה', 'מתמטיקה|חשבון', 'גאומטרי|הנדסה|שברים|כפל|חילוק'],
+  ['שפה', `${NB}שפה${NA}|עברית|לשון`, 'הבנת הנקרא|חיבור|דקדוק'],
+  ['אנגלית', 'אנגלית|english', 'vocabulary|unit|grammar'],
+  ['מדעים', `מדעים|${NB}מדע${NA}`, 'ניסוי'],
+  ['תנ״ך', 'תנ["״\']?ך', `${NB}תורה${NA}|פרק\\s+[א-ת]"?[א-ת]?\\s+ב`],
+  ['היסטוריה', 'היסטוריה', ''],
+  ['גאוגרפיה', 'גאוגרפיה|גיאוגרפיה', 'מפה'],
+  ['מולדת וחברה', 'מולדת|חברה ואזרחות|מולד"?ת', ''],
+  ['ערבית', 'ערבית', ''],
+].map(([name, strong, weak]) => ({ name, strong: new RegExp(strong, 'i'), weak: weak ? new RegExp(weak, 'i') : null, names: strong }));
+const EVENT_WORDS = 'מבחן|בוחן|מבדק|עבודה|פרויקט|פרוייקט|מצגת|פרזנטציה|הגשה|חומר';
+
+// Which subject is the message about?
+function findSubject(t, extra) {
+  // 1. "מבחן באנגלית", "עבודה במדעים", "החומר למבחן בחשבון"
+  for (const s of [...extra.map(n => ({ name: n, names: n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') })), ...SUBJECTS]) {
+    if (new RegExp(`(?:${EVENT_WORDS})\\s+(?:ב|של\\s+|ל)?(?:${s.names})`, 'i').test(t)) return s.name;
+  }
+  // 2. Score: a subject's name counts 3, a hint 1; ties go to the one mentioned first.
+  let best = null;
+  for (const s of SUBJECTS) {
+    const strong = t.match(new RegExp(s.strong.source, 'gi')) || [];
+    const weak = s.weak ? t.match(new RegExp(s.weak.source, 'gi')) || [] : [];
+    let score = strong.length * 3 + weak.length;
+    if (s.name === 'אנגלית') {
+      const latin = (t.match(/[a-z]/gi) || []).length, heb = (t.match(/[א-ת]/g) || []).length;
+      if (latin > 40 && latin > heb * 0.5) score += 4; // the material itself is in English
+    }
+    if (!score) continue;
+    const m = t.search(s.strong);
+    const pos = m >= 0 ? m : 1e9;
+    if (!best || score > best.score || (score === best.score && pos < best.pos)) best = { name: s.name, score, pos };
+  }
+  return best?.name;
+}
 const DAY_WORDS = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'];
 
 export function parseMessage(text, today, extraSubjects = []) {
@@ -25,8 +53,8 @@ export function parseMessage(text, today, extraSubjects = []) {
   else if (/עבודה|פרויקט|פרוייקט|להגיש|הגשה/.test(t)) out.type = 'project';
   else if (/לקרוא|קריאה|קריאת/.test(t)) out.type = 'reading';
 
-  for (const s of extraSubjects) if (s && t.includes(s)) { out.subject = s; break; }
-  if (!out.subject) for (const [name, re] of SUBJECT_WORDS) if (re.test(t)) { out.subject = name; break; }
+  out.subject = findSubject(t, extraSubjects) || (extraSubjects.find(x => x && t.includes(x)));
+  if (!out.subject) delete out.subject;
 
   // Dates: 24.12, 24/12, 24.12.26, 24/12/2026 — take the first that is today or later.
   const [ty, tm] = today.split('-').map(Number);

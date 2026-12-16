@@ -4,7 +4,7 @@ import { schedule, makeUnits, dayOffWarnings, DAILY_CAP } from './planner.js';
 import { load, save, reset, uid, newFamilyCode, putFile, getFile, delFile, shrinkImage } from './store.js';
 import { icon, LOGO, MASCOT } from './icons.js';
 import { parseMessage } from './parse.js';
-const APP_VERSION = '0.3.1';
+const APP_VERSION = '0.3.2';
 import { APP_NAME, TYPES, SUBJECTS, extraColor, THEMES, GRADES, CHEERS, DONE_CHEERS, pick } from './content.js';
 
 const S = load();
