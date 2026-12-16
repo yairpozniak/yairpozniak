@@ -373,3 +373,7 @@ html, body { overflow-x: clip; }
 .swipe-bg .ic { width: 28px; height: 28px; }
 .swipe.left .swipe-bg .ic:last-child, .swipe.right .swipe-bg .ic:first-child { visibility: hidden; }
 #sheet h2 .ic { width: 22px; height: 22px; vertical-align: -3px; color: var(--bad, #e11d48); }
+
+/* An empty date field shows nothing (not dd.mm.yyyy) until a date is picked. */
+input[type=date].empty::-webkit-datetime-edit { color: transparent; }
+input[type=date].empty:focus::-webkit-datetime-edit { color: inherit; }

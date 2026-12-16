@@ -5,7 +5,7 @@ import { load, save, reset, uid, newFamilyCode, putFile, getFile, delFile, shrin
 import { icon, LOGO, MASCOT } from './icons.js';
 import { analyze } from './parse.js';
 import { extractFile } from './extract.js';
-const APP_VERSION = '0.5.1';
+const APP_VERSION = '0.5.2';
 import { APP_NAME, TYPES, SUBJECTS, extraColor, THEMES, GRADES, CHEERS, DONE_CHEERS, pick } from './content.js';
 
 const S = load();
@@ -371,7 +371,7 @@ function detailsHTML() {
     <div class="fld"><span>מה זה?</span><div class="chips">${Object.entries(TYPES).map(([t, x]) => chip('fpick', 'type', t, `${icon(x.icon)}${x.label}`, e.type === t)).join('')}</div></div>
     <div class="fld"><span>מקצוע</span><div class="chips">${subs.map(([s, c]) => chip('fpick', 'subject', s, `<i class="sw" style="background:${c}"></i>${esc(s)}`, e.subject === s)).join('')}
       <button type="button" class="chip add" data-act="add-subject">${icon('plus')} מקצוע</button></div></div>
-    <label class="fld"><span>${typeDateLabel(e.type)}</span><input type="date" data-f="date" value="${esc(e.date)}" min="${D.today()}"></label>
+    <label class="fld"><span>${typeDateLabel(e.type)}</span><input type="date" data-f="date" value="${esc(e.date)}" min="${D.today()}" class="${e.date ? '' : 'empty'}"></label>
     <label class="fld"><span>כותרת</span><input data-f="title" value="${esc(e.title)}" maxlength="60" placeholder="${esc(autoTitle(e))}"></label>
     ${e.type === 'reading' ? `<fieldset class="fld"><legend>איזה ספר ואילו עמודים?</legend><div class="mrow">
         <input data-f="pages.0.label" value="${esc(e.pages?.[0]?.label || '')}" placeholder="שם הספר">
