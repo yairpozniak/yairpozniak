@@ -6,7 +6,7 @@ import * as sync from './sync.js';
 import { icon, LOGO, MASCOT } from './icons.js';
 import { analyze } from './parse.js';
 import { extractFile } from './extract.js';
-const APP_VERSION = '0.9.1';
+const APP_VERSION = '0.9.2';
 import { APP_NAME, TYPES, SUBJECTS, SUBJECTS_MIDDLE, extraColor, THEMES, GRADES, CHEERS, DONE_CHEERS, pick } from './content.js';
 
 const S = load();
@@ -516,7 +516,7 @@ function detailsHTML() {
     <div class="fld"><span>מה זה?</span><div class="chips">${Object.entries(TYPES).map(([t, x]) => chip('fpick', 'type', t, `${icon(x.icon)}${x.label}`, e.type === t)).join('')}</div></div>
     <div class="fld"><span>מקצוע</span><div class="chips">${subs.map(([s, c]) => chip('fpick', 'subject', s, `<i class="sw" style="background:${c}"></i>${esc(s)}`, e.subject === s)).join('')}
       <button type="button" class="chip add" data-act="add-subject">${icon('plus')} מקצוע</button></div></div>
-    <label class="fld"><span>${typeDateLabel(e.type)}</span><input type="date" data-f="date" value="${esc(e.date)}" min="${D.today()}" class="${e.date ? '' : 'empty'}"></label>
+    <label class="fld"><span>${typeDateLabel(e.type)}</span><span class="date-wrap"><input type="date" data-f="date" value="${esc(e.date)}" min="${D.today()}" class="${e.date ? '' : 'empty'}"><span class="date-ph">בחר תאריך</span>${icon('calendar', 'date-ic')}</span></label>
     <label class="fld"><span>כותרת</span><input data-f="title" value="${esc(e.title)}" maxlength="60" placeholder="${esc(autoTitle(e))}"></label>
     ${e.type === 'reading' ? `<fieldset class="fld"><legend>איזה ספר ואילו עמודים?</legend><div class="mrow">
         <input data-f="pages.0.label" value="${esc(e.pages?.[0]?.label || '')}" placeholder="שם הספר">
@@ -671,8 +671,8 @@ function eventPage(p) {
       <section class="card plan">
         <div class="plan-head"><h2>תכנית לימוד</h2>
           ${canEdit && e.planned ? `<button class="btn small ${editPlan ? '' : 'ghost'}" data-act="edit-plan">${editPlan ? `${icon('check')} סיימתי` : `${icon('edit')} עריכה`}</button>` : ''}</div>
-        ${!e.planned ? (upcoming ? (isParent() ? `<p class="rest">עוד לא נבנתה תכנית.</p>` : `<p>${planText}</p>
-          ${units.length ? `<p class="sub">אלה המשימות. אפשר לשנות, למחוק ולהוסיף:</p><ol class="units edit">${units.map(u => unitRow(u, e, true)).join('')}</ol>
+        ${!e.planned ? (upcoming ? (isParent() ? `<p class="rest">עוד לא נבנתה תכנית.</p>` : `<p>${units.length ? 'אלה המשימות שחילצתי מהמידע. אתם יכולים להוסיף או לבטל משימות. כשתסיימו, לחצו על הכפתור "בנה לי תכנית לימוד".' : planText}</p>
+          ${units.length ? `<ol class="units edit">${units.map(u => unitRow(u, e, true)).join('')}</ol>
           <button class="btn link" data-act="unit-add" data-id="${esc(e.id)}">${icon('plus')} הוספת משימה</button>` : ''}
           <button class="btn big wide" data-act="build" data-id="${esc(e.id)}">${icon('sparkle')} בנה לי תכנית לימוד</button>`) : `<p class="rest">האירוע כבר עבר.</p>`) : `
           <div class="plan-sum"><span class="bar big"><i style="width:${tasks.length ? Math.round((done / tasks.length) * 100) : 0}%"></i></span>
@@ -1291,6 +1291,7 @@ document.addEventListener('change', async e => {
 function analyzeAndShow() { collect(); analyzeDraft(); rerenderDetails(); }
 let sugTimer;
 document.addEventListener('input', e => {
+  if (e.target.type === 'date') e.target.classList.toggle('empty', !e.target.value);
   if (e.target.id !== 'f-msg') return;
   draft.message = e.target.value;
   clearTimeout(sugTimer);
