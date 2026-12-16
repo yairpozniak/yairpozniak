@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>המתכנן שלי</title>
+<meta name="claude:search" content="אפליקציה לתכנון לימודים לילדים בבית ספר יסודי, בעברית. מוסיפים מבחנים, עבודות להגשה, קריאת ספרים ופרזנטציות, והאפליקציה בונה תכנית לימוד יומית ברבעי שעה עם צ'קבוקסים. כוללת לוח שנה חודשי עם חגי ישראל, ימים חופשיים, רצף ימים וקונפטי. דומה ליומן תלמיד או מתכנן שיעורי בית.">
+<meta name="theme-color" content="#2f6ff0">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="המתכנן שלי">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="splash" class="show"><div class="logo-slot"></div><p class="greet"></p><p class="cheer-s"></p></div>
+<main id="view"><p class="loading">טוען...</p></main>
+<nav id="tabs" hidden></nav>
+<div id="sheet" aria-hidden="true"><div class="sheet-card"><span class="grab"></span><div class="sheet-body"></div></div></div>
+<div id="toast" role="status" aria-live="polite"></div>
+<canvas id="confetti" aria-hidden="true"></canvas>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
