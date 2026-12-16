@@ -2,7 +2,7 @@ import * as D from './dates.js';
 import { hebDate, hebDay, holidaysOn } from './holidays.js';
 import { schedule, makeUnits, dayOffWarnings, DAILY_CAP } from './planner.js';
 import { load, save, reset, uid, newFamilyCode, putFile, getFile, delFile, shrinkImage } from './store.js';
-import { icon, LOGO } from './icons.js';
+import { icon, LOGO, MASCOT } from './icons.js';
 import { APP_NAME, TYPES, SUBJECTS, extraColor, THEMES, GRADES, CHEERS, DONE_CHEERS, pick } from './content.js';
 
 const S = load();
@@ -59,7 +59,7 @@ function missed(k) {
 
 // ---------- theme ----------
 function applyTheme() {
-  const th = THEMES[kid()?.theme] || THEMES.sky;
+  const th = THEMES[kid()?.theme] || THEMES.teal;
   const r = document.documentElement.style;
   r.setProperty('--c', th.c);
   r.setProperty('--soft', th.soft);
@@ -143,7 +143,7 @@ function welcome() {
   return `<section class="onb">
     ${LOGO}
     <h1>ברוכים הבאים!</h1>
-    <p class="lead">${APP_NAME}: מבחנים, עבודות וקריאה, מתוכננים צעד אחרי צעד.</p>
+    <p class="lead">מבחנים, עבודות וקריאה, מתוכננים צעד אחרי צעד.</p>
     <div class="onb-actions">
       <button class="btn big" data-act="go" data-v="onbKid">אני תלמיד או תלמידה</button>
       <button class="btn big ghost" data-act="go" data-v="onbParent">אני הורה</button>
@@ -153,7 +153,7 @@ function welcome() {
 }
 
 function onbKid() {
-  draft ||= { gender: 'm', grade: 4, theme: 'sky' };
+  draft ||= { gender: 'm', grade: 4, theme: 'teal' };
   return `<section class="onb form">
     ${LOGO}
     <h1>נעים להכיר!</h1>
@@ -226,6 +226,7 @@ function home() {
         const [y, mm] = m.split('-').map(Number);
         return `<section class="month"><h2>${D.MONTHS[mm - 1]} ${y !== new Date().getFullYear() ? y : ''}</h2>${list.map(eventCard).join('')}</section>`;
       }).join('') : `<section class="card empty">
+        ${MASCOT('m-empty')}
         <h2>עוד אין אירועים</h2>
         <p>${isParent() ? 'כשהילד יוסיף מבחן, עבודה או ספר לקריאה, הם יופיעו כאן.' : 'יש מבחן, עבודה או ספר לקרוא? מוסיפים אותם, ואני אעזור לך לחלק את הלימוד.'}</p>
         ${isParent() ? '' : `<button class="btn" data-act="tab" data-v="add">${icon('plus')} הוסף אירוע</button>`}

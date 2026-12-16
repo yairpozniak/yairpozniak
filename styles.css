@@ -1,7 +1,8 @@
 :root {
   color-scheme: light dark;
-  --c: #2f6ff0;
-  --soft: #e7efff;
+  --c: #2f6f86;
+  --soft: #e2f0f3;
+  --cream: #fff6ec;
   --bg: light-dark(#ffffff, #12141c);
   --card: light-dark(#ffffff, #1b1e29);
   --ink: light-dark(#1a1d2b, #eef0f7);
@@ -189,15 +190,17 @@ textarea { resize: vertical; }
 
 /* ---------- onboarding ---------- */
 .onb { max-width: 460px; margin: 0 auto; padding: calc(36px + env(safe-area-inset-top)) 20px 40px; display: grid; gap: 16px; justify-items: stretch; text-align: center; }
-.onb .logo { width: 110px; height: 110px; justify-self: center; }
+.logo { height: auto; max-width: 100%; }
+.onb .logo { width: min(56vw, 240px); justify-self: center; }
 .onb.form { text-align: start; }
-.onb.form .logo { width: 76px; height: 76px; }
+.onb.form .logo { width: 120px; }
+.mascot { height: auto; display: block; }
+.m-empty { width: 150px; margin-bottom: 4px; }
 .onb h1 { text-align: center; }
 .lead { color: var(--mute); margin: 0; font-size: 17px; text-align: center; }
 .onb-actions { display: grid; gap: 12px; margin-top: 12px; }
 .profiles { margin-top: 18px; display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
 .profiles h2 { width: 100%; font-size: 16px; color: var(--mute); }
-.onb[data-x] { }
 #view[data-view=welcome], #view[data-view=onbKid], #view[data-view=onbParent] { background: linear-gradient(180deg, var(--tint) 0, var(--bg) 340px); }
 
 /* ---------- calendar ---------- */
@@ -260,12 +263,10 @@ textarea { resize: vertical; }
 img.full { width: 100%; border-radius: 14px; }
 
 /* ---------- splash, toast, confetti ---------- */
-#splash { position: fixed; inset: 0; z-index: 60; background: var(--c); color: #fff; display: grid; place-content: center; justify-items: center; gap: 10px; text-align: center; padding: 24px; opacity: 0; pointer-events: none; transition: opacity .45s; }
+#splash { position: fixed; inset: 0; z-index: 60; background: light-dark(var(--cream), #1b1e29); color: var(--ink); display: grid; place-content: center; justify-items: center; gap: 10px; text-align: center; padding: 24px; opacity: 0; pointer-events: none; transition: opacity .45s; }
 #splash.show { opacity: 1; pointer-events: auto; }
-#splash .logo { width: 132px; height: 132px; filter: drop-shadow(0 12px 24px rgba(0,0,0,.2)); }
-#splash .logo rect { fill: #fff; }
-#splash .logo path:first-of-type { stroke: var(--c); }
-.greet { font-size: clamp(28px, 8vw, 40px); font-weight: 800; margin: 14px 0 0; }
+#splash .logo { width: min(62vw, 300px); }
+.greet { font-size: clamp(28px, 8vw, 40px); font-weight: 800; margin: 6px 0 0; color: light-dark(var(--c), #eef0f7); }
 .cheer-s { margin: 0; font-size: 17px; opacity: .9; }
 #splash.show .logo { animation: pop .6s cubic-bezier(.3, 1.6, .5, 1) both; }
 @keyframes pop { from { transform: scale(.6); opacity: 0; } }

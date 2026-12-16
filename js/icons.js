@@ -31,9 +31,6 @@ const P = {
 };
 export const icon = (name, cls = '') => `<svg class="ic ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[name] || ''}</svg>`;
 
-// Placeholder logo until the real one arrives: a rounded badge with a path of steps and a star.
-export const LOGO = `<svg class="logo" viewBox="0 0 120 120" aria-label="לוגו">
-  <rect x="6" y="6" width="108" height="108" rx="34" fill="var(--c)"/>
-  <path d="M30 84h18V70h18V56h18V42" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M86 18c1.6 7.4 4.6 10.4 12 12-7.4 1.6-10.4 4.6-12 12-1.6-7.4-4.6-10.4-12-12 7.4-1.6 10.4-4.6 12-12z" fill="#ffd23f"/>
-</svg>`;
+// The app logo (character + name) and the character on its own.
+export const LOGO = `<img class="logo" src="assets/logo-full.webp" alt="תכנוני" width="720" height="955">`;
+export const MASCOT = (cls = '') => `<img class="mascot ${cls}" src="assets/mascot.webp" alt="" width="560" height="539">`;

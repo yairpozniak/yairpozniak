@@ -1,5 +1,5 @@
 // Texts, subjects, themes.
-export const APP_NAME = 'המתכנן שלי';
+export const APP_NAME = 'תכנוני';
 
 export const TYPES = {
   test: { label: 'מבחן', icon: 'test' },
@@ -17,6 +17,7 @@ const EXTRA = ['#c2410c', '#0e7490', '#a21caf', '#4d7c0f', '#be123c', '#1d4ed8']
 export const extraColor = i => EXTRA[i % EXTRA.length];
 
 export const THEMES = {
+  teal: { name: 'תכנוני', c: '#2f6f86', soft: '#e2f0f3' },
   sky: { name: 'שמיים', c: '#2f6ff0', soft: '#e7efff' },
   berry: { name: 'פטל', c: '#e5397a', soft: '#ffe5ef' },
   sun: { name: 'שמש', c: '#ee7d0e', soft: '#fff0dc' },
