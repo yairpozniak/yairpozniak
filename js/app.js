@@ -5,7 +5,7 @@ import { load, save, reset, uid, newFamilyCode, putFile, getFile, delFile, shrin
 import { icon, LOGO, MASCOT } from './icons.js';
 import { analyze } from './parse.js';
 import { extractFile } from './extract.js';
-const APP_VERSION = '0.5.6';
+const APP_VERSION = '0.5.7';
 import { APP_NAME, TYPES, SUBJECTS, extraColor, THEMES, GRADES, CHEERS, DONE_CHEERS, pick } from './content.js';
 
 const S = load();
