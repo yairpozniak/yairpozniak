@@ -420,7 +420,13 @@ input[type=date].empty:focus::-webkit-datetime-edit { color: inherit; }
 .g-track::-webkit-scrollbar { display: none; }
 .g-slide { flex: 0 0 100%; scroll-snap-align: start; display: grid; align-content: center; justify-items: center; gap: 14px; padding: 0 28px; text-align: center; }
 .g-slide h1 { font-size: 26px; margin: 4px 0 0; }
-.g-slide p { font-size: 17px; line-height: 1.6; color: var(--mute); margin: 0; max-width: 380px; }
+.g-text { font-size: 17px; line-height: 1.6; color: var(--mute); margin: 0; max-width: 380px; }
+.g-install { display: block; margin-top: 14px; }
+.g-steps { text-align: start; margin: 0; padding-inline-start: 22px; color: var(--ink); display: grid; gap: 8px; font-size: 16px; }
+.g-steps .ic { width: 18px; height: 18px; vertical-align: -3px; color: var(--c); }
+.g-warn { display: flex; gap: 6px; align-items: flex-start; text-align: start; color: var(--warn, #b45309); font-size: 15px; margin: 0 0 10px; }
+.g-warn .ic { flex: none; width: 18px; height: 18px; margin-top: 3px; }
+.g-install .ok-note { justify-content: center; }
 .g-mascot { width: 190px; height: auto; }
 .g-art { width: 128px; height: 128px; border-radius: 40px; display: grid; place-items: center; background: color-mix(in srgb, var(--g) 16%, var(--card)); color: var(--g); }
 .g-art .ic { width: 64px; height: 64px; stroke-width: 1.8; }

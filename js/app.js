@@ -6,7 +6,7 @@ import * as sync from './sync.js';
 import { icon, LOGO, MASCOT } from './icons.js';
 import { analyze } from './parse.js';
 import { extractFile } from './extract.js';
-const APP_VERSION = '0.9.0';
+const APP_VERSION = '0.9.1';
 import { APP_NAME, TYPES, SUBJECTS, SUBJECTS_MIDDLE, extraColor, THEMES, GRADES, CHEERS, DONE_CHEERS, pick } from './content.js';
 
 const S = load();
@@ -102,7 +102,7 @@ const TAB_VIEWS = ['home', 'calendar', 'timetable', 'settings'];
 function render() {
   applyTheme();
   const screens = { welcome, onbKid, onbParent, guide, home, calendar, timetable, eventForm, eventPage, settings };
-  if (!S.me && !['welcome', 'onbKid', 'onbParent'].includes(view.name)) view = { name: 'welcome', p: {} };
+  if (!S.me && !['welcome', 'onbKid', 'onbParent', 'guide'].includes(view.name)) view = { name: 'welcome', p: {} };
   $('#view').innerHTML = screens[view.name](view.p);
   $('#view').dataset.view = view.name;
   const tabs = $('#tabs');
@@ -211,8 +211,32 @@ function onbParent() {
 
 // ---------- how-to guide (first open, and from settings) ----------
 const meKey = () => S.me ? (S.me.role === 'kid' ? S.me.kidId : S.me.parentId) : '';
-const startView = () => (S.guideSeen?.[meKey()] ? 'home' : 'guide');
+const startView = () => 'home';
+const isIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const isInstalled = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+function installSteps() {
+  if (isIOS()) {
+    const safari = !/CriOS|FxiOS|EdgiOS|GSA|FBAN|FBAV|Instagram|WhatsApp/.test(navigator.userAgent);
+    return `${safari ? '' : `<p class="g-warn">${icon('warn')} באייפון מתקינים רק מ-Safari. מעתיקים את הקישור ופותחים אותו ב-Safari.</p>`}
+      <ol class="g-steps"><li>לוחצים על כפתור השיתוף ${icon('share')} בתחתית המסך</li><li>גוללים ובוחרים <b>"הוספה למסך הבית"</b></li><li>לוחצים <b>"הוסף"</b></li></ol>`;
+  }
+  if (installEvt) return `<button class="btn big" data-act="install">${icon('phone')} התקנה עכשיו</button>`;
+  return `<ol class="g-steps"><li>פותחים את הקישור ב-Chrome</li><li>לוחצים על התפריט <b>⋮</b> למעלה</li><li>בוחרים <b>"התקנת אפליקציה"</b> או <b>"הוספה למסך הבית"</b></li></ol>`;
+}
+function installSlide() {
+  if (isInstalled()) return [];
+  return [[`<div class="g-art" style="--g:#2f6f86">${icon('phone')}</div>`, 'מתקינים במסך הבית', `ככה תכנוני ייפתח כמו כל אפליקציה, בלי לחפש את הקישור${isIOS() ? ', והתזכורות יוכלו לעבוד' : ''}.<span class="g-install">${installSteps()}</span>`]];
+}
 function guideSlides() {
+  if (!S.me) return [
+    [MASCOT('g-mascot'), 'היי, אני תכנוני!', 'אני עוזר לתכנן את הלמידה לקראת מבחנים, עבודות וקריאת ספרים, צעד קטן כל יום. ככה זה עובד:'],
+    [`<div class="g-art" style="--g:#2f6ff0">${icon('plus')}</div>`, 'מוסיפים אירוע', 'לוחצים על ה-+ ומדביקים את ההודעה מהמורה, או מצרפים צילום או קובץ. אני קורא אותה וממלא את הפרטים: מה, באיזה מקצוע ומתי.'],
+    [`<div class="g-art" style="--g:#7552e6">${icon('sparkle')}</div>`, 'בונים תכנית', 'בלחיצה אחת אני מחלק את החומר למשימות קטנות על פני הימים שנשארו. לפני מבחן אני תמיד משאיר יום לחזרה.'],
+    [`<div class="g-art" style="--g:#0fa08c">${icon('check')}</div>`, 'מסמנים V כל יום', 'בכל יום מחכות המשימות של היום. מסמנים V על מה שעשיתם, ואני מזכיר בשעה שבוחרים מה מחכה היום.'],
+    [`<div class="g-art" style="--g:#ee7d0e">${icon('calendar')}</div>`, 'לוח שנה ומערכת', 'בלוח השנה רואים את כל המבחנים וההגשות, ובמערכת השעות רואים מה יש מחר, כדי לארוז את התיק.'],
+    [`<div class="g-art" style="--g:#e5397a">${icon('user')}</div>`, 'גם להורים', 'ההורים נכנסים עם קוד המשפחה ורואים את התכנית. את התכנית עצמה מנהלים הילדים.'],
+    ...installSlide(),
+  ];
   const k = kid();
   const n = S.me?.role === 'kid' && k ? k.name : '';
   const art = (ic, col) => `<div class="g-art" style="--g:${col}">${icon(ic)}</div>`;
@@ -222,6 +246,7 @@ function guideSlides() {
     [art('check', '#0fa08c'), 'מה הספיקו היום', 'בכרטיס "היום של…" רואים את המשימות של היום ומה כבר סומן ב-V. מחליקים את הכרטיס לצדדים כדי לראות ימים אחרים.'],
     [art('calendar', '#ee7d0e'), 'לוח שנה ומערכת', 'בלוח השנה מסומנים כל המבחנים וההגשות, ואפשר גם להדפיס אותו. בטאב "מערכת" רואים את מערכת השעות.'],
     [art('sparkle', '#e5397a'), 'למה רק לצפות?', 'כדי שהאחריות תישאר אצל הילדים. אם הגיעה אליכם הודעה מהמורה, שלחו אותה לילד בוואטסאפ, והוא יוסיף אותה.'],
+    ...installSlide(),
   ];
   return [
     [MASCOT('g-mascot'), `${n ? `היי ${esc(n)}, ` : ''}אני תכנוני!`, `אני אעזור לך להתכונן למבחנים, לעבודות ולקריאת ספרים, צעד קטן כל יום. ככה זה עובד:`],
@@ -231,13 +256,14 @@ function guideSlides() {
     [art('calendar', '#ee7d0e'), 'לוח שנה וימים חופשיים', `בלוח השנה רואים את כל החודש. יש יום שבו ${G('אתה לא יכול', 'את לא יכולה')} ללמוד? מקישים עליו ומסמנים אותו כחופשי, ואני מסדר את התכנית מחדש.`],
     [art('table', '#16a34a'), 'מערכת שעות', `בטאב "מערכת" ממלאים פעם אחת את מערכת השעות, ואז בכל ערב אני מזכיר מה יש מחר, כדי שיהיה קל לארוז את התיק.`],
     [art('bell', '#e5397a'), 'תזכורות', `בהגדרות מפעילים תזכורות ובוחרים שעה, ואני אזכיר לך מה מחכה לך היום. שם נמצא גם קוד המשפחה, כדי שההורים יוכלו לראות את התכנית.`],
+    ...installSlide(),
   ];
 }
 function guide(p) {
   const slides = guideSlides();
   return `<section class="guide">
     <button class="btn link g-skip" data-act="guide-done">${p.again ? 'סגירה' : 'דילוג'}</button>
-    <div class="g-track" id="g-track">${slides.map(([art, h, t], i) => `<article class="g-slide" data-i="${i}">${art}<h1>${h}</h1><p>${t}</p></article>`).join('')}</div>
+    <div class="g-track" id="g-track">${slides.map(([art, h, t], i) => `<article class="g-slide" data-i="${i}">${art}<h1>${h}</h1><div class="g-text">${t}</div></article>`).join('')}</div>
     <div class="g-dots">${slides.map((_, i) => `<i class="${i ? '' : 'on'}"></i>`).join('')}</div>
     <button class="btn big g-next" data-act="guide-next">הבא</button>
   </section>`;
@@ -814,7 +840,10 @@ function chime(big = false) {
 const actions = {
   tab: el => { draft = null; if (el.dataset.v === 'home') homeDay = null; if (el.dataset.v === 'add') go('eventForm', {}); else go(el.dataset.v); },
   'guide-next': () => { const t = $('#g-track'); t.children[Math.min(guideIndex() + 1, t.children.length - 1)].scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth', inline: 'start', block: 'nearest' }); window.scrollTo(0, 0); },
-  'guide-done': () => { (S.guideSeen ||= {})[meKey()] = 1; save(); if (view.p.again) history.back(); else go('home', {}, true); },
+  'guide-done': () => {
+    if (view.p.intro) { S.introSeen = 1; save(); go('welcome', {}, true); return; }
+    if (view.p.again) history.back(); else go('home', {}, true);
+  },
   'guide-open': () => go('guide', { again: 1 }),
   go: el => { if (el.dataset.v !== 'welcome') draft = null; go(el.dataset.v); },
   back: () => { draft = null; if (depth > 0) history.back(); else go('home', {}, true); },
@@ -1118,7 +1147,14 @@ const actions = {
     try { await navigator.clipboard.writeText('https://tinyurl.com/tichnuni'); toast('הקישור הועתק. אפשר להדביק בוואטסאפ!'); }
     catch { toast('לא הצלחתי להעתיק. הקישור: tinyurl.com/tichnuni'); }
   },
-  install: async () => { if (installEvt) { installEvt.prompt(); await installEvt.userChoice; installEvt = null; render(); } },
+  install: async () => {
+    if (!installEvt) return;
+    installEvt.prompt();
+    const c = await installEvt.userChoice;
+    installEvt = null;
+    if (view.name !== 'guide') { render(); return; }
+    document.querySelectorAll('.g-install').forEach(el => { el.innerHTML = c.outcome === 'accepted' ? `<p class="ok-note">${icon('check')} מותקן! מעכשיו פותחים את תכנוני מהאייקון.</p>` : installSteps(); });
+  },
   'open-file': async el => {
     const b = await getFile(el.dataset.id);
     if (!b) { toast('הקובץ שמור רק בטלפון שבו צירפו אותו'); return; }
@@ -1281,7 +1317,11 @@ document.addEventListener('drop', e => {
 
 // ---------- install prompt ----------
 let installEvt = null;
-window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; if (view.name === 'settings') render(); });
+window.addEventListener('beforeinstallprompt', e => {
+  e.preventDefault(); installEvt = e;
+  if (view.name === 'settings') render();
+  document.querySelectorAll('.g-install').forEach(el => { el.innerHTML = installSteps(); });
+});
 
 // ---------- splash ----------
 function splash(force = false) {
@@ -1303,7 +1343,7 @@ if (S.me) {
   for (const t of Object.values(S.tasks)) if (!S.events[t.eventId]) delete S.tasks[t.id];
   save();
   view = { name: startView(), p: {} };
-} else view = { name: 'welcome', p: {} };
+} else view = S.introSeen ? { name: 'welcome', p: {} } : { name: 'guide', p: { intro: 1 } };
 try { history.replaceState(view, ''); } catch { }
 render();
 splash();
