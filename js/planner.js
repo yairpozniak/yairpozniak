@@ -48,6 +48,16 @@ function testWork(ev, grade) {
   }
   if (units.length) return units;
 
+  // Several page ranges, each on its own line from the teacher: one task per line, as written.
+  const ranges = (ev.pages || []).filter(r => r.list?.length || (Number(r.from) > 0 && Number(r.to) >= Number(r.from)));
+  if (ranges.length >= 2) {
+    for (const r of ranges) {
+      const pages = r.list?.length ? pageList(r.list) : range(Number(r.from), Number(r.to));
+      units.push({ text: `${r.label ? r.label + ' · ' : ''}עמ׳ ${pages}` });
+    }
+    return units;
+  }
+
   const atoms = [];
   (ev.pages || []).forEach((r, ri) => {
     const step = 1 / (r.review ? rate.p + 1 : rate.p);
@@ -220,7 +230,7 @@ export function schedule({ grade, blocked = [], events, tasks, today }) {
 
     const slots = pickSlots(work.length, days, load, cap);
     work.forEach((u, i) => place(u, slots[i]));
-    if (slots.overflow) warn(ev.id, 'התכנית צפופה: יש ימים עם יותר רבעי שעה מהרגיל. כדאי להתחיל מוקדם או לוותר על יום חופשי.');
+    if (slots.overflow) warn(ev.id, 'התכנית צפופה: יש ימים עם יותר משימות מהרגיל. כדאי להתחיל מוקדם או לוותר על יום חופשי.');
   }
   return { tasks: out, warnings };
 }

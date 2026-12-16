@@ -5,7 +5,7 @@ import { load, save, reset, uid, newFamilyCode, putFile, getFile, delFile, shrin
 import { icon, LOGO, MASCOT } from './icons.js';
 import { analyze } from './parse.js';
 import { extractFile } from './extract.js';
-const APP_VERSION = '0.5.4';
+const APP_VERSION = '0.5.5';
 import { APP_NAME, TYPES, SUBJECTS, extraColor, THEMES, GRADES, CHEERS, DONE_CHEERS, pick } from './content.js';
 
 const S = load();
@@ -382,8 +382,8 @@ function detailsHTML() {
       ${e.effort === 'C' ? `<label class="inline"><input data-f="hours" value="${esc(e.hours)}" inputmode="decimal" class="num"> שעות בסך הכל</label>` : ''}</div>` : ''}
     ${e.type === 'test' ? `<section class="fld plan-preview"><span>מה ללמוד</span>
       ${hasInput && (e.items?.length || e.words?.length || e.pages?.length || e.exercises?.length || e.topics?.length) ? `<ol class="units">${units.map(u => `<li>${unitBody(u)}</li>`).join('')}</ol>
-        <small class="hint">כל שורה היא רבע שעה. אחר כך יש גם יום חזרה. אחרי השמירה אפשר לשנות, למחוק ולהוסיף משימות.</small>` :
-        `<small class="hint">${hasInput ? 'לא מצאתי רשימת נושאים או עמודים, אז אחלק את הלימוד לשלושה רבעי שעה. אחרי השמירה אפשר לשנות ולהוסיף משימות.' : `כשתדביק${G('', 'י')} את ההודעה או תצרפ${G('', 'י')} קובץ, אבנה מזה את רשימת המשימות.`}</small>`}
+        <small class="hint">כל שורה היא משימה אחת. בסוף יש גם יום חזרה. אחרי השמירה אפשר לשנות, למחוק ולהוסיף משימות.</small>` :
+        `<small class="hint">${hasInput ? 'לא מצאתי רשימת נושאים או עמודים, אז אחלק את הלימוד לשלוש משימות. אחרי השמירה אפשר לשנות ולהוסיף משימות.' : `כשתדביק${G('', 'י')} את ההודעה או תצרפ${G('', 'י')} קובץ, אבנה מזה את רשימת המשימות.`}</small>`}
       </section>` : ''}
     ${extras.length ? `<p class="hint extras">${icon('sparkle')} מצאתי גם: ${extras.join(' · ')}. הכל יופיע בדף האירוע.</p>` : ''}
     <label class="fld"><span>הערות</span><textarea data-f="notes" rows="2" placeholder="משהו חשוב לזכור?">${esc(e.notes)}</textarea></label>
@@ -509,9 +509,9 @@ function eventPage(p) {
   (e.book || []).forEach(b => (bookGroups[b.head || ''] ||= []).push(b));
   const planText = {
     test: `אחלק את המשימות על פני הימים שנשארו, ואשאיר את היום שלפני המבחן לחזרה.`,
-    project: `אחלק את העבודה לרבעי שעה. אם יש מבחן קרוב יותר, הוא יקבל עדיפות. היום האחרון יוקדש לבדיקה שהכל מוכן.`,
+    project: `אחלק את העבודה למשימות קצרות. אם יש מבחן קרוב יותר, הוא יקבל עדיפות. היום האחרון יוקדש לבדיקה שהכל מוכן.`,
     reading: `אחלק את העמודים למנות קטנות, כך שתסיים${G('', 'י')} בזמן בלי לחץ.`,
-    presentation: `אחלק את ההכנה לרבעי שעה, ואשאיר את היום שלפני לחזרה מול מישהו בבית.`,
+    presentation: `אחלק את ההכנה למשימות קצרות, ואשאיר את היום שלפני לחזרה מול מישהו בבית.`,
   }[e.type];
   const units = e.planned ? [] : makeUnits(e, k.grade).filter(u => u.kind === 'work');
   return `<header class="top ev-top" style="--s:${col}"><div class="top-row">
@@ -526,11 +526,11 @@ function eventPage(p) {
         <div class="plan-head"><h2>תכנית לימוד</h2>
           ${canEdit && e.planned ? `<button class="btn small ${editPlan ? '' : 'ghost'}" data-act="edit-plan">${editPlan ? `${icon('check')} סיימתי` : `${icon('edit')} עריכה`}</button>` : ''}</div>
         ${!e.planned ? (upcoming ? (isParent() ? `<p class="rest">עוד לא נבנתה תכנית.</p>` : `<p>${planText}</p>
-          ${units.length ? `<p class="sub">אלה המשימות. כל אחת היא רבע שעה, ואפשר לשנות, למחוק ולהוסיף:</p><ol class="units edit">${units.map(u => unitRow(u, e, true)).join('')}</ol>
+          ${units.length ? `<p class="sub">אלה המשימות. אפשר לשנות, למחוק ולהוסיף:</p><ol class="units edit">${units.map(u => unitRow(u, e, true)).join('')}</ol>
           <button class="btn link" data-act="unit-add" data-id="${esc(e.id)}">${icon('plus')} הוספת משימה</button>` : ''}
           <button class="btn big wide" data-act="build" data-id="${esc(e.id)}">${icon('sparkle')} בנה לי תכנית לימוד</button>`) : `<p class="rest">האירוע כבר עבר.</p>`) : `
           <div class="plan-sum"><span class="bar big"><i style="width:${tasks.length ? Math.round((done / tasks.length) * 100) : 0}%"></i></span>
-          <p><b>${done}</b> מתוך <b>${tasks.length}</b> רבעי שעה הושלמו</p></div>
+          <p><b>${done}</b> מתוך <b>${tasks.length}</b> משימות הושלמו</p></div>
           ${(e.warnings || []).map(w => `<p class="warn">${icon('warn')}<span>${esc(w)}</span></p>`).join('')}
           ${Object.entries(byDate).map(([d, list]) => `<div class="pday ${d === D.today() ? 'is-today' : ''} ${d < D.today() ? 'is-past' : ''}"><h3>${Math.abs(D.diffDays(D.today(), d)) <= 1 ? D.relDays(d) + ' · ' : ''}יום ${D.DAYS[D.weekday(d)]} ${D.fmtShort(d)}</h3>${list.map(t => editing && !t.done && t.kind === 'work' ? unitRow(t, e, false) : taskRow(t, false, true)).join('')}</div>`).join('')}
           ${editing ? `<button class="btn link" data-act="unit-add" data-id="${esc(e.id)}">${icon('plus')} הוספת משימה</button>` : ''}
@@ -577,7 +577,7 @@ function settings() {
         <label class="fld"><span>שם</span><input id="s-name" value="${esc(k.name)}" maxlength="20"></label>
         <div class="fld"><span>אני</span><div class="chips">${chip('kset', 'gender', 'm', 'בן', k.gender === 'm')}${chip('kset', 'gender', 'f', 'בת', k.gender === 'f')}</div></div>
         <div class="fld"><span>כיתה</span><div class="chips">${GRADES.map(([g, l]) => chip('kset', 'grade', g, l, k.grade === g)).join('')}</div>
-          <small class="hint">בכיתה ${GRADES.find(x => x[0] === k.grade)?.[1]}: עד ${DAILY_CAP[k.grade]} ${DAILY_CAP[k.grade] === 1 ? 'רבע שעה' : 'רבעי שעה'} של לימוד ביום.</small></div>
+          <small class="hint">בכיתה ${GRADES.find(x => x[0] === k.grade)?.[1]}: עד ${DAILY_CAP[k.grade]} ${DAILY_CAP[k.grade] === 1 ? 'משימה' : 'משימות'} לימוד ביום.</small></div>
         <div class="fld"><span>הצבע שלי</span><div class="chips">${Object.entries(THEMES).map(([key, t]) => chip('kset', 'theme', key, `<i class="sw" style="background:${t.c}"></i>${t.name}`, k.theme === key)).join('')}</div></div>
       </section>
       <section class="card form">
@@ -815,12 +815,12 @@ const actions = {
     const e = S.events[el.dataset.id];
     const u = ensureUnits(e).find(x => String(x.key) === el.dataset.k);
     if (!u) return;
-    openSheet(`<h2>שינוי משימה</h2><label class="fld"><span>מה עושים ברבע השעה הזה?</span><textarea id="u-text" rows="3" maxlength="160">${esc(u.text)}</textarea></label>
+    openSheet(`<h2>שינוי משימה</h2><label class="fld"><span>מה צריך לעשות?</span><textarea id="u-text" rows="3" maxlength="160">${esc(u.text)}</textarea></label>
       <div class="row"><button class="btn" data-act="unit-save" data-id="${esc(e.id)}" data-k="${esc(String(u.key))}">שמירה</button><button class="btn ghost" data-act="close">ביטול</button></div>`);
     setTimeout(() => $('#u-text')?.focus(), 250);
   },
   'unit-add': el => {
-    openSheet(`<h2>משימה חדשה</h2><label class="fld"><span>מה עושים ברבע השעה הזה?</span><textarea id="u-text" rows="3" maxlength="160" placeholder="למשל: לפתור את דף העבודה"></textarea></label>
+    openSheet(`<h2>משימה חדשה</h2><label class="fld"><span>מה צריך לעשות?</span><textarea id="u-text" rows="3" maxlength="160" placeholder="למשל: לפתור את דף העבודה"></textarea></label>
       <div class="row"><button class="btn" data-act="unit-save" data-id="${esc(el.dataset.id)}">הוספה</button><button class="btn ghost" data-act="close">ביטול</button></div>`);
     setTimeout(() => $('#u-text')?.focus(), 250);
   },
@@ -873,7 +873,7 @@ const actions = {
     render();
     confetti();
     chime();
-    toast(first ? `התכנית מוכנה! ${n} רבעי שעה עד ${D.relDays(e.date) === 'מחר' ? 'מחר' : D.fmtShort(e.date)}` : 'התכנית סודרה מחדש');
+    toast(first ? `התכנית מוכנה! ${n} משימות עד ${D.relDays(e.date) === 'מחר' ? 'מחר' : D.fmtShort(e.date)}` : 'התכנית סודרה מחדש');
   },
   respread: () => { replan(kid()); render(); toast('סידרתי מחדש. ממשיכים!'); },
   'keep-missed': () => { S.dismissedMissed = D.today(); save(); render(); },

@@ -215,7 +215,8 @@ function findBookRanges(lines) {
       const a = +m[2], b = +m[3];
       if (b < a || b - a > 300) continue;
       const label = clean(m[1].replace(/^\s*(?:[•*\-]\s*)?(?:תרגול\s+)?בספר\s*/, '').replace(/^תרגול\s+/, ''));
-      out.push({ label, from: a, to: b, head });
+      // A name taken from the middle of a sentence ("מבחן ביום חמישי, ללמוד") isn't a section name.
+      out.push({ label: /מבחן|בוחן|מבדק|ביום|ללמוד|לקרוא|לחזור|יתקיים|[,،]\s*$/.test(label) ? '' : label, from: a, to: b, head });
     }
   }
   return out;
@@ -237,6 +238,29 @@ function findWords(lines) {
     if (m) words.push([m[2].trim(), clean(m[1])]);
   }
   return words.length >= 4 ? words : null;
+}
+
+// Text copied out of a Word file loses its bullets. Then: the lines after "the topics are:"
+// are the topics, and a short line followed by longer ones is a heading.
+function plainTopics(lines) {
+  const L = lines.map(l => l.replace(/\s+/g, ' ').trim());
+  const start = L.findIndex(l => /נושא|החומר|לחזור על|ללמוד/.test(l) && /:$/.test(l));
+  if (start < 0) return [];
+  const block = [];
+  for (let i = start + 1; i < L.length; i++) {
+    const l = L[i];
+    if (!l) { if (block.length) break; continue; }
+    if (/^(?:בהצלחה|בברכה|רצ["״]?ב|תודה)|https?:\/\//.test(l) || /עמ['׳]\s*\d/.test(l)) break;
+    block.push(l);
+  }
+  const items = [];
+  let group = '';
+  block.forEach((l, i) => {
+    const nx = block[i + 1];
+    if (l.length <= 45 && /[.:]$/.test(l) && nx && nx.length > l.length + 10) { group = clean(l); return; }
+    items.push({ ...splitItem(l), group });
+  });
+  return items.length >= 2 ? items : [];
 }
 
 // ---------- main ----------
@@ -277,6 +301,7 @@ export function analyze(text, { today, extraSubjects = [], links: fileLinks = []
     const all = blocks.flatMap(b => b.items).filter(x => !/^[a-z ,'.-]+$/i.test(x));
     if (all.length >= 2) items = all.slice(0, 12).map(x => splitItem(x));
   }
+  if (!items.length) items = plainTopics(lines);
   items = items.filter(it => it.text && it.text.length > 2);
 
   const words = findWords(lines);
@@ -293,7 +318,7 @@ export function analyze(text, { today, extraSubjects = [], links: fileLinks = []
     out.items = items;
   } else {
     if (list) out.pages = [list];
-    else if (ranges.length) out.pages = ranges.map(r => ({ label: r.label.length <= 30 ? r.label : '', from: String(r.from), to: String(r.to) }));
+    else if (ranges.length) out.pages = ranges.map(r => ({ label: r.label, from: String(r.from), to: String(r.to) }));
     else if (!words) {
       const m = t.match(/(?:עמ['׳"]?|עמוד)\s*(\d{1,3})(?!\s*\d)/);
       if (m) out.pages = [{ label: '', from: m[1], to: m[1] }];
