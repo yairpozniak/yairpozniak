@@ -43,6 +43,44 @@ function findSubject(t, extra) {
 }
 const DAY_WORDS = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'];
 
+// Bulleted lines: "* ...", "- ...", "• ...", "1. ...", "1) ..."
+const BULLET = /^\s*(?:[*\-•·▪◦●○➢✔️✅]+|\d{1,2}[.)])\s*/;
+const PREP_HEAD = /כיצד|איך\s+(?:מתכוננים|להתכונן|ללמוד)|מומלץ|המלצות|להתכונן|הכנה ל|דרכי למידה/;
+
+function tidy(line) {
+  let x = line.replace(BULLET, '').replace(/\s+/g, ' ').trim().replace(/[:：.]\s*$/, '');
+  if (x.length > 120) { x = x.slice(0, 118); x = x.slice(0, x.lastIndexOf(' ')) + '…'; }
+  return x;
+}
+const mostlyLatinList = x => (x.match(/[a-z]/gi) || []).length > (x.match(/[א-ת]/g) || []).length * 2 && x.includes(',');
+
+// What to study. Prefer the teacher's "how to prepare" list; otherwise the bulleted topics.
+export function extractTopics(text) {
+  const lines = text.split(/\r?\n/);
+  for (let i = 0; i < lines.length; i++) {
+    if (BULLET.test(lines[i]) || !PREP_HEAD.test(lines[i])) continue;
+    const items = [];
+    for (let j = i + 1; j < lines.length; j++) {
+      const l = lines[j];
+      if (!l.trim()) { if (items.length) { if (!BULLET.test(lines[j + 1] || '')) break; } continue; }
+      if (!BULLET.test(l)) { if (items.length) break; else continue; }
+      const x = tidy(l);
+      if (x.length > 4) items.push(x);
+    }
+    if (items.length >= 2) return { items, from: 'prep' };
+  }
+  const items = [];
+  for (const l of lines) {
+    if (!BULLET.test(l)) continue;
+    const x = tidy(l);
+    if (x.length < 4 || mostlyLatinList(x)) continue;
+    // "Reading – long explanation" → keep the topic name and a short tail
+    const [head, ...rest] = x.split(/\s[–—-]\s/);
+    items.push(rest.length && head.length >= 3 ? `${head} – ${rest.join(' – ')}` : x);
+  }
+  return items.length >= 2 ? { items: items.slice(0, 8), from: 'bullets' } : null;
+}
+
 export function parseMessage(text, today, extraSubjects = []) {
   if (!text || text.trim().length < 3) return null;
   const t = text.replace(/[‎‏]/g, '');
@@ -79,13 +117,16 @@ export function parseMessage(text, today, extraSubjects = []) {
     }
   }
 
+  const topics = extractTopics(t);
+  if (topics) out.topics = topics.items.map(text => ({ text }));
+
   // Pages: "עמ' 40-55", "עמודים 40 עד 55", "דפים 12–14", "עמוד 7"
   const pages = [];
   for (const m of t.matchAll(/(?:עמ['׳"]?|עמודים|עמוד|דפים|דף)\s*:?\s*(\d{1,3})\s*(?:-|–|—|עד|ל-?)\s*(\d{1,3})/g)) {
     const a = +m[1], b = +m[2];
     if (b >= a && b - a < 300) pages.push({ label: '', from: String(a), to: String(b) });
   }
-  if (!pages.length) {
+  if (!pages.length && !topics) {
     const m = t.match(/(?:עמ['׳"]?|עמוד)\s*(\d{1,3})(?!\s*\d)/);
     if (m) pages.push({ label: '', from: m[1], to: m[1] });
   }

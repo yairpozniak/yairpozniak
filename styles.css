@@ -169,6 +169,8 @@ main { padding-bottom: calc(var(--tabs-h) + 28px + env(safe-area-inset-bottom));
 .suggest p { margin: 0 0 8px; font-size: 15px; }
 .m-sug { width: 56px; flex: none; }
 .form-h { font-size: 20px; margin-top: 6px; }
+.msg-d summary { cursor: pointer; color: var(--c); font-weight: 500; display: flex; gap: 6px; align-items: center; min-height: 44px; }
+.msg-d { margin-bottom: 8px; }
 blockquote.msg { margin: 0 0 12px; padding: 12px 14px; background: var(--tint); border-radius: 14px; border-inline-start: 4px solid var(--c); white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* ---------- forms ---------- */
@@ -183,6 +185,8 @@ textarea { resize: vertical; }
 .mrow:has(> :nth-child(3):last-child) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 44px; }
 .mrow .num { text-align: center; padding-inline: 6px; }
 .mrow { align-items: end; }
+.mrow.trow { grid-template-columns: minmax(0, 1fr) 44px; align-items: start; }
+.mrow.trow textarea { min-height: 0; }
 .mrow > .icon-btn { margin-bottom: 2px; }
 .mini { display: grid; gap: 2px; }
 .mini small { font-size: 12px; color: var(--mute); text-align: center; }

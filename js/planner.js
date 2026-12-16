@@ -29,8 +29,12 @@ function testUnits(ev, grade) {
     for (let i = 1; i <= c; i++) atoms.push({ k: 'e', r: ri, n: i, w: 1 / rate.e });
   });
   const units = [];
+  // Topics the teacher listed ("לתרגל כתיבת משפטים", "דקדוק"): one session each.
+  for (const tp of (ev.topics || []).map(x => (x.text || '').trim()).filter(Boolean)) {
+    units.push({ kind: 'work', text: /^ל[א-ת]/.test(tp) ? tp : `לחזור על: ${tp}` });
+  }
   const total = atoms.reduce((s, a) => s + a.w, 0);
-  if (!atoms.length) {
+  if (!atoms.length && units.length) { /* topics only */ } else if (!atoms.length) {
     for (let i = 1; i <= 3; i++) units.push({ kind: 'work', text: `לימוד וחזרה על החומר · חלק ${i} מתוך 3` });
   } else {
     const n = Math.max(1, Math.ceil(total - 1e-9));

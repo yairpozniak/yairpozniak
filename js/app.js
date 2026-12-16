@@ -4,7 +4,7 @@ import { schedule, makeUnits, dayOffWarnings, DAILY_CAP } from './planner.js';
 import { load, save, reset, uid, newFamilyCode, putFile, getFile, delFile, shrinkImage } from './store.js';
 import { icon, LOGO, MASCOT } from './icons.js';
 import { parseMessage } from './parse.js';
-const APP_VERSION = '0.3.2';
+const APP_VERSION = '0.4.0';
 import { APP_NAME, TYPES, SUBJECTS, extraColor, THEMES, GRADES, CHEERS, DONE_CHEERS, pick } from './content.js';
 
 const S = load();
@@ -302,7 +302,7 @@ function daySheet(d) {
 }
 
 // ---------- event form ----------
-const newEvent = date => ({ type: 'test', subject: 'מתמטיקה', title: '', date: date || D.addDays(D.today(), 7), pages: [{ label: '', from: '', to: '' }], exercises: [], effort: 'M', hours: '', links: [], files: [], notes: '', message: '' });
+const newEvent = date => ({ type: 'test', subject: 'מתמטיקה', title: '', date: date || D.addDays(D.today(), 7), pages: [{ label: '', from: '', to: '' }], exercises: [], effort: 'M', hours: '', links: [], files: [], notes: '', message: '', topics: [] });
 
 function eventForm(p) {
   const k = kid();
@@ -351,6 +351,12 @@ function eventForm(p) {
         <button type="button" class="chip add" data-act="add-subject">${icon('plus')} מקצוע</button></div></div>
       <label class="fld"><span>כותרת</span><input data-f="title" value="${esc(e.title)}" maxlength="60" placeholder="${esc(autoTitle(e))}"></label>
       <label class="fld"><span>${e.type === 'test' ? 'תאריך המבחן' : e.type === 'reading' ? 'עד מתי לקרוא?' : e.type === 'presentation' ? 'מתי מציגים?' : 'תאריך ההגשה'}</span><input type="date" data-f="date" value="${esc(e.date)}" min="${D.today()}"></label>
+      ${e.type === 'test' ? `<fieldset class="fld"><legend>נושאים ומשימות</legend>
+        <small class="hint">כל משימה הופכת לרבע שעה של לימוד.</small>
+        ${(e.topics || []).map((r, i) => `<div class="mrow trow">
+          <textarea data-f="topics.${i}.text" rows="2" placeholder="למשל: לתרגל כתיבת משפטים באנגלית">${esc(r.text)}</textarea>
+          <button type="button" class="icon-btn" data-act="frm-del" data-k="topics" data-v="${i}" aria-label="מחיקה">${icon('x')}</button></div>`).join('')}
+        <button type="button" class="btn link" data-act="frm-add" data-k="topics">${icon('plus')} הוסף משימה</button></fieldset>` : ''}
       ${e.type === 'test' || e.type === 'reading' ? `<fieldset class="fld"><legend>${e.type === 'reading' ? 'איזה ספר ואילו עמודים?' : 'עמודים ללמוד'}</legend>${pageRows}
         <button type="button" class="btn link" data-act="frm-add" data-k="pages">${icon('plus')} ${e.type === 'reading' ? 'עוד ספר' : 'עוד עמודים'}</button></fieldset>` : ''}
       ${e.type === 'test' ? `<fieldset class="fld"><legend>תרגילים לפתור</legend>${exRows}
@@ -384,6 +390,7 @@ function suggestHTML() {
     g.date && `${D.DAYS[D.weekday(g.date)]} ${D.fmtShort(g.date)}`,
     g.pages && g.pages.filter(p => p.from).map(p => `עמ׳ <bdi dir="ltr">${p.from}${p.to !== p.from ? '–' + p.to : ''}</bdi>`).join(', '),
     g.pages && g.pages[0]?.label && `"${esc(g.pages[0].label)}"`,
+    g.topics && `${g.topics.length} משימות הכנה`,
     g.exercises && `${g.exercises[0].count} תרגילים`,
     g.links && (g.links.length === 1 ? 'קישור' : `${g.links.length} קישורים`),
   ].filter(Boolean);
@@ -427,6 +434,7 @@ function eventPage(p) {
   const byDate = {};
   tasks.forEach(t => (byDate[t.date] ||= []).push(t));
   const mats = [
+    ...(e.topics || []).map(r => `<li>${icon('check')}<span>${esc(r.text)}</span></li>`),
     ...(e.pages || []).filter(r => r.from).map(r => `<li>${icon('reading')}<span>${r.label ? esc(r.label) + ' · ' : ''}עמ׳ <bdi dir="ltr">${esc(r.from)}${r.to && r.to !== r.from ? '–' + esc(r.to) : ''}</bdi></span></li>`),
     ...(e.exercises || []).filter(r => r.count).map(r => `<li>${icon('edit')}<span>${esc(r.count)} תרגילים${r.label ? ' · ' + esc(r.label) : ''}</span></li>`),
     ...(e.type === 'project' || e.type === 'presentation' ? [`<li>${icon('project')}<span>הערכת זמן: ${e.effort === 'C' ? esc(e.hours) + ' שעות' : { S: 'שעה', M: 'שעתיים', L: '4 שעות' }[e.effort]}</span></li>`] : []),
@@ -449,7 +457,7 @@ function eventPage(p) {
     </header>
     <div class="wrap">
       ${e.message || mats || files ? `<section class="card"><h2>חומרי לימוד</h2>
-        ${e.message ? `<blockquote class="msg">${linkify(e.message)}</blockquote>` : ''}
+        ${e.message ? `<details class="msg-d" ${e.message.length < 220 ? 'open' : ''}><summary>${icon('clip')} ההודעה מהמורה</summary><blockquote class="msg">${linkify(e.message)}</blockquote></details>` : ''}
         ${files ? `<div class="files">${files}</div>` : ''}
         ${mats ? `<ul class="mats">${mats}</ul>` : ''}</section>` : ''}
       ${e.notes ? `<section class="card"><h2>הערות</h2><p class="notes">${esc(e.notes)}</p></section>` : ''}
@@ -647,7 +655,7 @@ const actions = {
   'frm-add': el => {
     collect();
     const k = el.dataset.k;
-    const blank = { pages: { label: '', from: '', to: '' }, exercises: { label: '', count: '' }, links: { url: '', label: '' } }[k];
+    const blank = { pages: { label: '', from: '', to: '' }, exercises: { label: '', count: '' }, links: { url: '', label: '' }, topics: { text: '' } }[k];
     (draft[k] ||= []).push(blank);
     rerenderForm();
     const ins = document.querySelectorAll(`[data-f^="${k}.${draft[k].length - 1}."]`);
@@ -698,6 +706,7 @@ const actions = {
     if (g.date) draft.date = g.date;
     if (g.pages) draft.pages = g.pages.map(p => ({ ...p }));
     if (g.exercises && draft.type === 'test') draft.exercises = g.exercises.map(x => ({ ...x }));
+    if (g.topics) draft.topics = g.topics.map(x => ({ ...x }));
     if (g.links) for (const l of g.links) if (!draft.links.some(x => x.url === l.url)) draft.links.push({ ...l });
     rerenderForm();
     toast('מילאתי. כדאי לבדוק שהכל נכון');
@@ -726,6 +735,7 @@ const actions = {
     e.pages = (e.pages || []).filter(r => r.from || r.to || r.label);
     e.exercises = (e.exercises || []).filter(r => r.count);
     e.links = (e.links || []).filter(r => r.url);
+    e.topics = (e.topics || []).filter(r => r.text);
     const isNew = !e.id;
     if (isNew) { e.id = uid(); e.kidId = k.id; e.created = Date.now(); e.planned = false; }
     delete e._for;
