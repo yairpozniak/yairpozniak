@@ -3,6 +3,7 @@ import { hebDate, hebDay, holidaysOn } from './holidays.js';
 import { schedule, makeUnits, dayOffWarnings, DAILY_CAP } from './planner.js';
 import { load, save, reset, uid, newFamilyCode, putFile, getFile, delFile, shrinkImage } from './store.js';
 import { icon, LOGO, MASCOT } from './icons.js';
+import { parseMessage } from './parse.js';
 import { APP_NAME, TYPES, SUBJECTS, extraColor, THEMES, GRADES, CHEERS, DONE_CHEERS, pick } from './content.js';
 
 const S = load();
@@ -300,7 +301,7 @@ function daySheet(d) {
 }
 
 // ---------- event form ----------
-const newEvent = date => ({ type: 'test', subject: 'מתמטיקה', title: '', date: date || D.addDays(D.today(), 7), pages: [{ label: '', from: '', to: '' }], exercises: [], effort: 'M', hours: '', links: [], files: [], notes: '' });
+const newEvent = date => ({ type: 'test', subject: 'מתמטיקה', title: '', date: date || D.addDays(D.today(), 7), pages: [{ label: '', from: '', to: '' }], exercises: [], effort: 'M', hours: '', links: [], files: [], notes: '', message: '' });
 
 function eventForm(p) {
   const k = kid();
@@ -332,6 +333,18 @@ function eventForm(p) {
       <button class="icon-btn" data-act="back" aria-label="חזרה">${icon('back')}</button>
       <h1>${p.id ? 'עריכת אירוע' : 'אירוע חדש'}</h1><span></span></div></header>
     <form class="wrap form" id="ev-form" onsubmit="return false">
+      <section class="drop" id="drop">
+        <h2>${icon('clip')} מה המורה שלחה?</h2>
+        <p class="sub">מדביקים כאן את ההודעה מהוואטסאפ או מ-Webtop, צילום מסך, או מעלים קובץ.</p>
+        <textarea id="f-msg" data-f="message" rows="4" placeholder="לחיצה ארוכה כאן ← הדבק">${esc(e.message || '')}</textarea>
+        <div class="drop-btns">
+          <button type="button" class="btn ghost" data-act="paste">${icon('file')} הדבקה</button>
+          <label class="btn ghost file-pick">${icon('camera')} צילום או קובץ<input type="file" id="f-files" accept="image/*,application/pdf,.doc,.docx" multiple hidden></label>
+        </div>
+        ${fileItems ? `<div class="files">${fileItems}</div>` : ''}
+        <div id="suggest">${suggestHTML()}</div>
+      </section>
+      <h2 class="form-h">פרטי האירוע</h2>
       <div class="fld"><span>מה זה?</span><div class="chips">${Object.entries(TYPES).map(([t, x]) => chip('fpick', 'type', t, `${icon(x.icon)}${x.label}`, e.type === t)).join('')}</div></div>
       <div class="fld"><span>מקצוע</span><div class="chips">${subs.map(([s, c]) => chip('fpick', 'subject', s, `<i class="sw" style="background:${c}"></i>${esc(s)}`, e.subject === s)).join('')}
         <button type="button" class="chip add" data-act="add-subject">${icon('plus')} מקצוע</button></div></div>
@@ -347,8 +360,6 @@ function eventForm(p) {
         <small class="hint">אפשר לשנות את זה גם אחר כך, והתכנית תתעדכן.</small></div>` : ''}
       <fieldset class="fld"><legend>קישורים</legend>${linkRows}
         <button type="button" class="btn link" data-act="frm-add" data-k="links">${icon('link')} הוסף קישור</button></fieldset>
-      <fieldset class="fld"><legend>קבצים ותמונות</legend><div class="files">${fileItems}</div>
-        <label class="btn link file-pick">${icon('camera')} צילום או קובץ<input type="file" id="f-files" accept="image/*,application/pdf,.doc,.docx" multiple hidden></label></fieldset>
       <label class="fld"><span>הערות</span><textarea data-f="notes" rows="3" placeholder="מה המורה אמרה, מה חשוב לזכור...">${esc(e.notes)}</textarea></label>
       <button class="btn big" data-act="ev-save">${p.id ? 'שמירה' : 'שמור אירוע'}</button>
     </form>`;
@@ -357,6 +368,40 @@ function eventForm(p) {
 function autoTitle(e) {
   if (e.type === 'reading') { const b = e.pages?.[0]?.label; return b ? `לקרוא את ${b}` : 'קריאת ספר'; }
   return `${TYPES[e.type].label} ב${e.subject}`;
+}
+
+let suggestion = null;
+function suggestHTML() {
+  const k = kid();
+  const msg = draft?.message || '';
+  suggestion = parseMessage(msg, D.today(), k?.subjects || []);
+  if (!suggestion) return '';
+  const g = suggestion;
+  const parts = [
+    g.type && TYPES[g.type].label,
+    g.subject,
+    g.date && `${D.DAYS[D.weekday(g.date)]} ${D.fmtShort(g.date)}`,
+    g.pages && g.pages.filter(p => p.from).map(p => `עמ׳ <bdi dir="ltr">${p.from}${p.to !== p.from ? '–' + p.to : ''}</bdi>`).join(', '),
+    g.pages && g.pages[0]?.label && `"${esc(g.pages[0].label)}"`,
+    g.exercises && `${g.exercises[0].count} תרגילים`,
+    g.links && (g.links.length === 1 ? 'קישור' : `${g.links.length} קישורים`),
+  ].filter(Boolean);
+  return `<div class="suggest">${MASCOT('m-sug')}<div><p><b>מצאתי בהודעה:</b> ${parts.join(' · ')}</p>
+    <button type="button" class="btn small" data-act="apply-suggest">${icon('sparkle')} למלא בשבילי</button></div></div>`;
+}
+
+async function addFiles(list) {
+  collect();
+  for (const f of list) {
+    const id = uid();
+    const isImg = (f.type || '').startsWith('image/');
+    const blob = isImg ? await shrinkImage(f) : f;
+    if (!isImg && blob.size > 15e6) { toast(`${f.name || 'הקובץ'} גדול מדי`); continue; }
+    await putFile(id, blob);
+    draft.files.push({ id, name: f.name || (isImg ? 'צילום מסך' : 'קובץ'), mime: isImg ? 'image/jpeg' : f.type || 'application/octet-stream', size: blob.size });
+  }
+  rerenderForm();
+  toast(list.length === 1 ? 'הקובץ נוסף' : 'הקבצים נוספו');
 }
 
 function collect() {
@@ -369,6 +414,7 @@ function collect() {
 }
 
 // ---------- event page ----------
+const linkify = text => esc(text).replace(/https?:\/\/[^\s<>"']+/g, u => `<a href="${u}" target="_blank" rel="noopener" dir="ltr">${u}</a>`);
 function eventPage(p) {
   const e = S.events[p.id];
   if (!e) return `<div class="wrap"><p>האירוע לא נמצא.</p><button class="btn" data-act="tab" data-v="home">למסך הבית</button></div>`;
@@ -401,7 +447,10 @@ function eventPage(p) {
       <p class="ev-when"><b>${D.relDays(e.date)}</b> · ${D.fmtLong(e.date)} · ${hebDate(e.date)}</p>
     </header>
     <div class="wrap">
-      ${mats || files ? `<section class="card"><h2>חומרי לימוד</h2>${mats ? `<ul class="mats">${mats}</ul>` : ''}${files ? `<div class="files">${files}</div>` : ''}</section>` : ''}
+      ${e.message || mats || files ? `<section class="card"><h2>חומרי לימוד</h2>
+        ${e.message ? `<blockquote class="msg">${linkify(e.message)}</blockquote>` : ''}
+        ${files ? `<div class="files">${files}</div>` : ''}
+        ${mats ? `<ul class="mats">${mats}</ul>` : ''}</section>` : ''}
       ${e.notes ? `<section class="card"><h2>הערות</h2><p class="notes">${esc(e.notes)}</p></section>` : ''}
       <section class="card plan">
         <h2>תכנית לימוד</h2>
@@ -609,6 +658,50 @@ const actions = {
     draft[k].splice(i, 1);
     rerenderForm();
   },
+  paste: async () => {
+    const ta = $('#f-msg');
+    try {
+      if (navigator.clipboard?.read) {
+        const items = await navigator.clipboard.read();
+        const imgs = [];
+        for (const it of items) {
+          const imgType = it.types.find(t => t.startsWith('image/'));
+          if (imgType) imgs.push(new File([await it.getType(imgType)], 'צילום מסך', { type: imgType }));
+          else if (it.types.includes('text/plain')) {
+            const txt = await (await it.getType('text/plain')).text();
+            ta.value = (ta.value ? ta.value + '\n' : '') + txt;
+          }
+        }
+        draft.message = ta.value; updateSuggest();
+        if (imgs.length) await addFiles(imgs);
+        return;
+      }
+      const txt = await navigator.clipboard.readText();
+      ta.value = (ta.value ? ta.value + '\n' : '') + txt;
+      draft.message = ta.value; updateSuggest();
+    } catch {
+      ta.focus();
+      toast('לחיצה ארוכה בתיבה ואז "הדבק"');
+    }
+  },
+  'apply-suggest': () => {
+    collect();
+    const g = suggestion;
+    if (!g) return;
+    if (g.type) draft.type = g.type;
+    if (g.subject) {
+      draft.subject = g.subject;
+      const k = kid();
+      if (!subjects(k).some(s => s[0] === g.subject)) { (k.subjects ||= []).push(g.subject); save(); }
+    }
+    if (g.date) draft.date = g.date;
+    if (g.pages) draft.pages = g.pages.map(p => ({ ...p }));
+    if (g.exercises && draft.type === 'test') draft.exercises = g.exercises.map(x => ({ ...x }));
+    if (g.links) for (const l of g.links) if (!draft.links.some(x => x.url === l.url)) draft.links.push({ ...l });
+    rerenderForm();
+    toast('מילאתי. כדאי לבדוק שהכל נכון');
+    document.querySelector('.form-h')?.scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth', block: 'start' });
+  },
   'add-subject': () => {
     collect();
     openSheet(`<h2>מקצוע חדש</h2><label class="fld"><span>שם המקצוע</span><input id="new-sub" maxlength="20" placeholder="למשל: אומנות"></label>
@@ -739,22 +832,38 @@ document.addEventListener('change', async e => {
     const sheetOpen = $('#sheet').classList.contains('open');
     setTimeout(() => { render(); if (sheetOpen && view.name === 'calendar') { /* keep sheet */ } }, 350);
   }
-  if (el.id === 'f-files') {
-    collect();
-    for (const f of el.files) {
-      const id = uid();
-      const isImg = f.type.startsWith('image/');
-      const blob = isImg ? await shrinkImage(f) : f;
-      if (!isImg && blob.size > 15e6) { toast(`${f.name} גדול מדי`); continue; }
-      await putFile(id, blob);
-      draft.files.push({ id, name: f.name, mime: isImg ? 'image/jpeg' : f.type || 'application/octet-stream', size: blob.size });
-    }
-    rerenderForm();
-  }
+  if (el.id === 'f-files') await addFiles([...el.files]);
   const k = kid();
   if (el.id === 's-name' && el.value.trim()) { k.name = el.value.trim(); save(); }
   if (el.id === 's-rem') { k.reminder = el.value; save(); toast('נשמר'); }
   if (el.id === 's-eve') { k.evening = el.checked; save(); }
+});
+
+function updateSuggest() { const s = $('#suggest'); if (s) s.innerHTML = suggestHTML(); }
+let sugTimer;
+document.addEventListener('input', e => {
+  if (e.target.id !== 'f-msg') return;
+  draft.message = e.target.value;
+  clearTimeout(sugTimer);
+  sugTimer = setTimeout(updateSuggest, 250);
+});
+document.addEventListener('paste', e => {
+  if (view.name !== 'eventForm') return;
+  const files = [...(e.clipboardData?.files || [])];
+  if (files.length) { e.preventDefault(); addFiles(files); }
+});
+document.addEventListener('dragover', e => { if (view.name === 'eventForm') { e.preventDefault(); $('#drop')?.classList.add('over'); } });
+document.addEventListener('dragleave', e => { if (e.target.id === 'drop') e.target.classList.remove('over'); });
+document.addEventListener('drop', e => {
+  if (view.name !== 'eventForm') return;
+  e.preventDefault();
+  $('#drop')?.classList.remove('over');
+  const files = [...(e.dataTransfer?.files || [])];
+  if (files.length) addFiles(files);
+  else {
+    const txt = e.dataTransfer?.getData('text/plain');
+    if (txt) { const ta = $('#f-msg'); ta.value = (ta.value ? ta.value + '\n' : '') + txt; draft.message = ta.value; updateSuggest(); }
+  }
 });
 
 // ---------- install prompt ----------

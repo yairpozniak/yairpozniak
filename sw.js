@@ -1,6 +1,6 @@
 // Offline cache. Bump VERSION on every release so phones pick up the new files.
-const VERSION = 'v0.2.1';
-const FILES = ['./', 'index.html', 'styles.css', 'manifest.webmanifest', 'js/app.js', 'js/dates.js', 'js/holidays.js', 'js/planner.js', 'js/store.js', 'js/icons.js', 'js/content.js', 'icons/favicon-64.png', 'icons/icon-192.png', 'assets/logo-full.webp', 'assets/mascot.webp'];
+const VERSION = 'v0.3.0';
+const FILES = ['./', 'index.html', 'styles.css', 'manifest.webmanifest', 'js/app.js', 'js/dates.js', 'js/holidays.js', 'js/planner.js', 'js/store.js', 'js/icons.js', 'js/content.js', 'js/parse.js', 'icons/favicon-64.png', 'icons/icon-192.png', 'assets/logo-full.webp', 'assets/mascot.webp'];
 
 self.addEventListener('install', e => e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES))));
 self.addEventListener('activate', e => e.waitUntil(
