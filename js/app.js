@@ -5,7 +5,7 @@ import { load, save, reset, uid, newFamilyCode, putFile, getFile, delFile, shrin
 import { icon, LOGO, MASCOT } from './icons.js';
 import { analyze } from './parse.js';
 import { extractFile } from './extract.js';
-const APP_VERSION = '0.5.5';
+const APP_VERSION = '0.5.6';
 import { APP_NAME, TYPES, SUBJECTS, extraColor, THEMES, GRADES, CHEERS, DONE_CHEERS, pick } from './content.js';
 
 const S = load();
@@ -383,7 +383,7 @@ function detailsHTML() {
     ${e.type === 'test' ? `<section class="fld plan-preview"><span>מה ללמוד</span>
       ${hasInput && (e.items?.length || e.words?.length || e.pages?.length || e.exercises?.length || e.topics?.length) ? `<ol class="units">${units.map(u => `<li>${unitBody(u)}</li>`).join('')}</ol>
         <small class="hint">כל שורה היא משימה אחת. בסוף יש גם יום חזרה. אחרי השמירה אפשר לשנות, למחוק ולהוסיף משימות.</small>` :
-        `<small class="hint">${hasInput ? 'לא מצאתי רשימת נושאים או עמודים, אז אחלק את הלימוד לשלוש משימות. אחרי השמירה אפשר לשנות ולהוסיף משימות.' : `כשתדביק${G('', 'י')} את ההודעה או תצרפ${G('', 'י')} קובץ, אבנה מזה את רשימת המשימות.`}</small>`}
+        `<small class="hint">${hasInput ? 'לא מצאתי רשימת נושאים או עמודים, אז תהיה משימה אחת של לימוד וחזרה. אחרי השמירה אפשר לשנות ולהוסיף משימות.' : `כשתדביק${G('', 'י')} את ההודעה או תצרפ${G('', 'י')} קובץ, אבנה מזה את רשימת המשימות.`}</small>`}
       </section>` : ''}
     ${extras.length ? `<p class="hint extras">${icon('sparkle')} מצאתי גם: ${extras.join(' · ')}. הכל יופיע בדף האירוע.</p>` : ''}
     <label class="fld"><span>הערות</span><textarea data-f="notes" rows="2" placeholder="משהו חשוב לזכור?">${esc(e.notes)}</textarea></label>

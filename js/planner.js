@@ -5,7 +5,6 @@ import { addDays } from './dates.js';
 // Sessions per day, by grade (3 = ג׳ ... 6 = ו׳)
 export const DAILY_CAP = { 3: 1, 4: 2, 5: 2, 6: 4 };
 // How much fits in one session for a test: pages to study / exercises to solve
-const TEST_RATE = { 3: { p: 2, e: 3 }, 4: { p: 3, e: 4 }, 5: { p: 3, e: 5 }, 6: { p: 4, e: 6 } };
 // Pages of reading per session
 const READ_RATE = { 3: 4, 4: 6, 5: 8, 6: 10 };
 // Review sessions on the day before a test
@@ -16,7 +15,6 @@ const g = grade => (grade >= 3 && grade <= 6 ? grade : 4);
 // Wrapped in LTR isolates so '40–43' isn't flipped to '43–40' inside Hebrew text.
 const range = (a, b) => (a === b ? `${a}` : `\u2066${a}–${b}\u2069`);
 
-const WORDS_PER = { 3: 4, 4: 5, 5: 6, 6: 8 };
 const pageList = list => {
   // [30,31,34,35,36] → "30–31, 34–36"
   const out = [];
@@ -30,81 +28,24 @@ const pageList = list => {
 };
 
 // What to study for a test, as sessions with concrete content.
-function testWork(ev, grade) {
-  const G = g(grade);
-  const rate = TEST_RATE[G];
+function testWork(ev) {
   const units = [];
   // Topics the teacher listed: one session each.
   for (const it of ev.items || []) if (it.text) units.push({ text: it.text, group: it.group || '', detail: it.detail || '', links: it.links || [] });
   // Old events: plain topic lines.
   for (const tp of (ev.topics || []).map(x => (x.text || '').trim()).filter(Boolean)) units.push({ text: /^ל[א-ת]/.test(tp) ? tp : `לחזור על: ${tp}` });
-  // Word lists: a few words a session.
+  // Nothing is cut up: each thing the teacher listed is one task, as written.
   const words = ev.words || [];
-  const per = WORDS_PER[G];
-  const nw = Math.ceil(words.length / per);
-  for (let i = 0; i < nw; i++) {
-    const part = words.slice(Math.floor((i * words.length) / nw), Math.floor(((i + 1) * words.length) / nw));
-    units.push({ text: `לקרוא ולהבין את המילים: ${part.map(w => w[0]).join(', ')}`, detail: part.map(w => `${w[0]} – ${w[1]}`).join(' · '), dir: 'ltr-list' });
+  if (words.length) units.push({ text: `לקרוא ולהבין את המילים: ${words.map(w => w[0]).join(', ')}`, detail: words.map(w => `${w[0]} – ${w[1]}`).join(' · ') });
+  for (const r of ev.pages || []) {
+    const ok = r.list?.length || (Number(r.from) > 0 && Number(r.to) >= Number(r.from));
+    if (!ok) continue;
+    const pages = r.list?.length ? pageList(r.list) : range(Number(r.from), Number(r.to));
+    if (r.list?.length) units.push({ text: `${r.review ? 'לחזור על' : 'ללמוד'} עמ׳ ${pages}${r.label ? ' ' + r.label : ''}` });
+    else units.push({ text: r.label ? `${r.label} · עמ׳ ${pages}` : `ללמוד עמ׳ ${pages}` });
   }
-  if (units.length) return units;
-
-  // Several page ranges, each on its own line from the teacher: one task per line, as written.
-  const ranges = (ev.pages || []).filter(r => r.list?.length || (Number(r.from) > 0 && Number(r.to) >= Number(r.from)));
-  if (ranges.length >= 2) {
-    for (const r of ranges) {
-      const pages = r.list?.length ? pageList(r.list) : range(Number(r.from), Number(r.to));
-      units.push({ text: `${r.label ? r.label + ' · ' : ''}עמ׳ ${pages}` });
-    }
-    return units;
-  }
-
-  const atoms = [];
-  (ev.pages || []).forEach((r, ri) => {
-    const step = 1 / (r.review ? rate.p + 1 : rate.p);
-    if (r.list?.length) r.list.forEach(n => atoms.push({ k: 'p', r: ri, n, w: step }));
-    else {
-      const from = Number(r.from), to = Number(r.to);
-      if (from > 0 && to >= from) for (let p = from; p <= to; p++) atoms.push({ k: 'p', r: ri, n: p, w: step });
-    }
-  });
-  (ev.exercises || []).forEach((r, ri) => {
-    const c = Number(r.count);
-    for (let i = 1; i <= c; i++) atoms.push({ k: 'e', r: ri, n: i, w: 1 / rate.e });
-  });
-  if (!atoms.length) {
-    for (let i = 1; i <= 3; i++) units.push({ text: `לימוד וחזרה על החומר · חלק ${i} מתוך 3` });
-    return units;
-  }
-  const total = atoms.reduce((s, a) => s + a.w, 0);
-  const n = Math.max(1, Math.ceil(total - 1e-9));
-  const target = total / n;
-  let acc = 0, cur = [];
-  const sessions = [];
-  for (const a of atoms) {
-    cur.push(a); acc += a.w;
-    if (acc >= target * (sessions.length + 1) - 1e-9 && sessions.length < n - 1) { sessions.push(cur); cur = []; }
-  }
-  if (cur.length) sessions.push(cur);
-  for (const s of sessions) {
-    const parts = [];
-    let i = 0;
-    while (i < s.length) {
-      let j = i;
-      while (j + 1 < s.length && s[j + 1].k === s[i].k && s[j + 1].r === s[i].r) j++;
-      const first = s[i], last = s[j];
-      if (first.k === 'p') {
-        const r = ev.pages[first.r];
-        const nums = s.slice(i, j + 1).map(a => a.n);
-        if (r.list?.length) parts.push(`${r.review ? 'לחזור על' : 'לקרוא וללמוד'} עמ׳ ${pageList(nums)}${r.label ? ' ' + r.label : ''}`);
-        else parts.push(`${r.label ? r.label + ' · ' : ''}לקרוא וללמוד עמ׳ ${range(first.n, last.n)}`);
-      } else {
-        const label = ev.exercises[first.r].label;
-        parts.push(`לפתור תרגילים ${range(first.n, last.n)}${label ? ' · ' + label : ''}`);
-      }
-      i = j + 1;
-    }
-    units.push({ text: parts.join(' + ') });
-  }
+  for (const r of ev.exercises || []) if (Number(r.count) > 0) units.push({ text: `לפתור ${r.count} תרגילים${r.label ? ' · ' + r.label : ''}` });
+  if (!units.length) units.push({ text: 'ללמוד ולחזור על החומר' });
   return units;
 }
 
