@@ -406,3 +406,9 @@ input[type=date].empty:focus::-webkit-datetime-edit { color: inherit; }
 .school-next { display: flex; gap: 8px; align-items: flex-start; width: 100%; text-align: start; font: inherit; font-size: 14px; color: inherit; background: var(--tint); border: 0; border-radius: 12px; padding: 8px 10px; margin-bottom: 8px; cursor: pointer; }
 .school-next > .ic { flex: none; width: 18px; height: 18px; color: var(--c); margin-top: 2px; }
 .school-next i { font-style: normal; display: inline-block; margin: 2px 0 0 4px; padding: 1px 8px; border-radius: 99px; font-size: 13px; background: color-mix(in srgb, var(--s) 16%, var(--card)); }
+.sync-st { font-size: 13px; color: var(--mute); display: flex; gap: 6px; align-items: center; margin: 4px 0; }
+.sync-st .ic { width: 16px; height: 16px; }
+.sync-st.st-ok { color: var(--ok, #0f9d58); }
+.sync-st.st-error { color: var(--warn, #d97706); }
+.ok-note { display: flex; gap: 6px; align-items: center; color: var(--ok, #0f9d58); }
+.ok-note .ic { width: 18px; height: 18px; }

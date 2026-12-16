@@ -1,0 +1,4 @@
+Firebase JavaScript SDK 12.19.0 (firebase/app, auth, firestore, messaging),
+bundled into firebase.js with esbuild.
+Copyright Google LLC. Licensed under the Apache License, Version 2.0:
+https://www.apache.org/licenses/LICENSE-2.0

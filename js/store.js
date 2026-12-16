@@ -19,8 +19,11 @@ export function load() {
   try { mem = JSON.parse(localStorage.getItem(KEY)) || empty(); } catch { mem = empty(); }
   return mem;
 }
+let listener = null;
+export const onSave = fn => { listener = fn; };
 export function save() {
   try { localStorage.setItem(KEY, JSON.stringify(mem)); } catch { /* storage full or blocked */ }
+  listener?.();
 }
 export function reset() { mem = empty(); save(); }
 

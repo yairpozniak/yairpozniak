@@ -1,11 +1,12 @@
 import * as D from './dates.js';
 import { hebDate, hebDay, holidaysOn, isSchoolOff } from './holidays.js';
 import { schedule, makeUnits, buildUnits, dayOffWarnings, DAILY_CAP } from './planner.js';
-import { load, save, reset, uid, newFamilyCode, putFile, getFile, delFile, shrinkImage } from './store.js';
+import { load, save, reset, uid, newFamilyCode, putFile, getFile, delFile, shrinkImage, onSave } from './store.js';
+import * as sync from './sync.js';
 import { icon, LOGO, MASCOT } from './icons.js';
 import { analyze } from './parse.js';
 import { extractFile } from './extract.js';
-const APP_VERSION = '0.6.0';
+const APP_VERSION = '0.7.0';
 import { APP_NAME, TYPES, SUBJECTS, extraColor, THEMES, GRADES, CHEERS, DONE_CHEERS, pick } from './content.js';
 
 const S = load();
@@ -19,6 +20,7 @@ let viewKid = null;
 let homeDay = null;     // which day the home card shows (today by default)      // parent: which kid is shown
 let draft = null;        // onboarding / event form scratch
 let cheer = '';
+let renderLater = false;   // a sync update arrived while the user was busy
 
 // ---------- data helpers ----------
 const isParent = () => S.me?.role === 'parent';
@@ -72,6 +74,7 @@ function applyTheme() {
 
 // ---------- navigation ----------
 function go(name, p = {}, replace = false) {
+  renderLater = false;
   view = { name, p };
   try { history[replace ? 'replaceState' : 'pushState']({ name, p }, ''); if (!replace) depth++; } catch { /* sandboxed */ }
   cheer = pick(CHEERS, kid()?.gender);
@@ -162,7 +165,8 @@ function welcome() {
       <button class="btn big" data-act="go" data-v="onbKid">אני תלמיד או תלמידה</button>
       <button class="btn big ghost" data-act="go" data-v="onbParent">אני הורה</button>
     </div>
-    ${profiles.length ? `<div class="profiles"><h2>כבר נרשמת במכשיר הזה?</h2>${profiles.map(p => `<button class="chip" data-act="switch" data-role="${p.role}" data-id="${esc(p.id)}">${icon('user')} ${esc(p.name)}${p.role === 'parent' ? ' (הורה)' : ''}</button>`).join('')}</div>` : ''}
+    ${profiles.length ? '' : `<button class="btn link" data-act="restore">כבר נרשמתם בטלפון אחר? כניסה עם קוד המשפחה</button>`}
+    ${profiles.length ? `<div class="profiles"><h2>${S.familyCode && !S.me ? 'מי אתם? בוחרים שם' : 'כבר נרשמת במכשיר הזה?'}</h2>${profiles.map(p => `<button class="chip" data-act="switch" data-role="${p.role}" data-id="${esc(p.id)}">${icon('user')} ${esc(p.name)}${p.role === 'parent' ? ' (הורה)' : ''}</button>`).join('')}</div>` : ''}
   </section>`;
 }
 
@@ -646,7 +650,7 @@ function settings() {
         <h2>${icon('bell')} תזכורות</h2>
         <label class="fld inline-fld"><span>תזכורת יומית בשעה</span><input type="time" id="s-rem" value="${esc(k.reminder || '16:00')}"></label>
         <label class="switch"><input type="checkbox" id="s-eve" ${k.evening !== false ? 'checked' : ''}><span>תזכורת נוספת ב-19:30, רק אם עוד לא סימנתי V</span></label>
-        <p class="note">התזכורות יתחילו לפעול בשלב הבא, כשנחבר את השרת.</p>
+        ${pushBlock(k)}
       </section>
       <section class="card">
         <h2>${icon('moon')} הימים החופשיים שלי</h2>
@@ -656,7 +660,9 @@ function settings() {
       <section class="card">
         <h2>${icon('user')} המשפחה</h2>
         <p>קוד המשפחה: <b class="code">${esc(S.familyCode || '')}</b></p>
-        <p class="note">${isParent() ? 'ילדים שנרשמים עם הקוד הזה יופיעו אצלך.' : 'ההורים נכנסים עם הקוד הזה כדי לראות את התכנית שלך.'} הסנכרון בין טלפונים יעבוד בשלב הבא.</p>
+        <p class="note">${isParent() ? 'ילדים שנרשמים עם הקוד הזה יופיעו אצלך.' : 'ההורים, והאחים שלך, נכנסים עם הקוד הזה.'}</p>
+        <p class="sync-st st-${sync.status.state}">${{ ok: `${icon('check')} מסונכרן`, connecting: 'מתחבר…', offline: 'אין אינטרנט כרגע. השינויים יישלחו כשיחזור.', error: `${icon('warn')} אין חיבור לשרת כרגע`, off: '' }[sync.status.state]}</p>
+        ${isParent() ? '' : `<button class="btn link" data-act="join-family">יש לאחים קוד משפחה אחר? מצטרפים אליו</button>`}
       </section>
       <section class="card">
         <h2>${icon('phone')} התקנה בטלפון</h2>
@@ -674,6 +680,16 @@ function settings() {
     </div>`;
 }
 
+function pushBlock(k) {
+  const sup = sync.pushSupport();
+  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+  if (sync.pushOn(k.id)) return `<p class="note ok-note">${icon('check')} התזכורות פועלות בטלפון הזה.</p>`;
+  if (sup === 'unsupported') return `<p class="note">${ios && !standalone ? 'באייפון, תזכורות עובדות רק אחרי שמתקינים את האפליקציה למסך הבית (בתחתית העמוד מוסבר איך). אחרי ההתקנה פותחים אותה מהאייקון וחוזרים לכאן.' : 'הדפדפן הזה לא תומך בתזכורות. נסו לפתוח את האפליקציה ב-Chrome או להתקין אותה.'}</p>`;
+  if (sup === 'denied') return `<p class="note">התזכורות חסומות בטלפון הזה. כדי לאפשר אותן, נכנסים להגדרות הטלפון ← התראות ← ${APP_NAME}, ומאשרים.</p>`;
+  return `<button class="btn" data-act="push-on">${icon('bell')} הפעלת תזכורות בטלפון הזה</button>`;
+}
+
 // ---------- sheet, toast, confetti, sound ----------
 function openSheet(html) {
   const s = $('#sheet');
@@ -682,7 +698,7 @@ function openSheet(html) {
   s.setAttribute('aria-hidden', 'false');
   afterRender();
 }
-function closeSheet() { const s = $('#sheet'); s.classList.remove('open'); s.setAttribute('aria-hidden', 'true'); resetSwipes(); }
+function closeSheet() { const s = $('#sheet'); s.classList.remove('open'); s.setAttribute('aria-hidden', 'true'); resetSwipes(); if (renderLater) { renderLater = false; render(); } }
 let confirmFn = null;
 function confirmSheet(title, text, ok, fn, danger = false) {
   confirmFn = fn;
@@ -748,37 +764,47 @@ const actions = {
     el.parentElement.querySelectorAll('.chip').forEach(c => c.setAttribute('aria-pressed', c === el));
     if (el.dataset.k === 'theme') document.documentElement.style.setProperty('--c', THEMES[v].c);
   },
-  'onb-kid-save': () => {
+  'onb-kid-save': async el => {
     const name = $('#f-name').value.trim();
     if (!name) { toast('רגע, מה השם שלך?'); $('#f-name').focus(); return; }
     const code = $('#f-code')?.value.trim();
     if (code && !/^\d{6}$/.test(code)) { toast('קוד משפחה הוא 6 ספרות'); return; }
-    S.familyCode ||= code || newFamilyCode();
+    el.disabled = true;
+    if (code && await sync.familyExists(code) === false) { el.disabled = false; toast('לא מצאתי משפחה עם הקוד הזה. כדאי לבדוק אותו שוב.'); return; }
+    if (!S.familyCode && !code) {
+      let c = newFamilyCode();
+      for (let i = 0; i < 5 && await sync.familyExists(c); i++) c = newFamilyCode();
+      S.familyCode = c;
+    } else S.familyCode ||= code;
     const id = uid();
     S.kids[id] = { id, name, gender: draft.gender, grade: draft.grade, theme: draft.theme, reminder: '16:00', evening: true, blocked: [], subjects: [] };
     S.me = { role: 'kid', kidId: id };
     save(); draft = null;
+    sync.markMine(id); sync.start();
     splash(true);
     go('home', {}, true);
   },
-  'onb-parent-save': () => {
+  'onb-parent-save': async () => {
     const name = $('#f-name').value.trim();
     const code = $('#f-code').value.trim();
     if (!name) { toast('מה השם שלך?'); return; }
     if (!/^\d{6}$/.test(code)) { toast('קוד משפחה הוא 6 ספרות'); return; }
-    if (S.familyCode && S.familyCode !== code) { toast('הקוד לא תואם למשפחה במכשיר הזה'); return; }
+    if (S.familyCode && S.familyCode !== code && Object.keys(S.kids).length) { toast('הקוד לא תואם למשפחה במכשיר הזה'); return; }
+    if (await sync.familyExists(code) === false) { toast('לא מצאתי משפחה עם הקוד הזה. הקוד מופיע בהגדרות אצל הילד.'); return; }
     S.familyCode = code;
     const id = uid();
     S.parents.push({ id, name });
     S.me = { role: 'parent', parentId: id, name };
-    save();
+    save(); sync.start();
     splash(true);
     go('home', {}, true);
   },
   switch: el => {
     const { role, id } = el.dataset;
+    if (role === 'parent' && !S.parents.some(p => p.id === id)) return;
     S.me = role === 'kid' ? { role, kidId: id } : { role, parentId: id, name: S.parents.find(p => p.id === id)?.name };
-    save(); splash(true); go('home', {}, true);
+    save(); if (role === 'kid') sync.markMine(id);
+    splash(true); go('home', {}, true);
   },
   'add-user': () => { S.me = null; save(); draft = null; go('welcome', {}, true); },
   wipe: () => confirmSheet('למחוק הכל?', '<p>כל האירועים, התכניות והמשתמשים במכשיר הזה יימחקו.</p>', 'כן, למחוק', () => { reset(); location.reload(); }, true),
@@ -987,6 +1013,45 @@ const actions = {
     if (key === 'grade') replan(k); else save();
     render();
   },
+  'push-on': async el => {
+    el.disabled = true; el.textContent = 'רגע…';
+    const r = await sync.enablePush(kid().id);
+    toast({ ok: 'מעולה! התזכורות פועלות 🔔', denied: 'לא אישרת התראות. אפשר לשנות את זה בהגדרות הטלפון.', unsupported: 'הטלפון הזה לא תומך בתזכורות', error: 'משהו לא הצליח. נסו שוב בעוד רגע.' }[r], 3500);
+    render();
+  },
+  restore: () => openSheet(`<h2>כניסה עם קוד המשפחה</h2><p class="sub">הקוד מופיע בהגדרות, בטלפון שבו כבר נרשמתם.</p>
+    <label class="fld"><span>קוד משפחה</span><input id="r-code" inputmode="numeric" maxlength="6" placeholder="6 ספרות"></label>
+    <div class="row"><button class="btn" data-act="restore-go">המשך</button><button class="btn ghost" data-act="close">ביטול</button></div>`),
+  'restore-go': async el => {
+    const code = $('#r-code').value.trim();
+    if (!/^\d{6}$/.test(code)) { toast('קוד משפחה הוא 6 ספרות'); return; }
+    el.disabled = true;
+    const ok = await sync.familyExists(code);
+    el.disabled = false;
+    if (ok === null) { toast('צריך אינטרנט כדי להיכנס עם קוד'); return; }
+    if (!ok) { toast('לא מצאתי משפחה עם הקוד הזה'); return; }
+    closeSheet();
+    await sync.joinFamily(code);
+    toast('מצאתי! בחרו את השם שלכם ברשימה', 3500);
+    render();
+  },
+  'join-family': () => openSheet(`<h2>הצטרפות למשפחה</h2><p class="sub">כשכל הילדים באותה משפחה, ההורים רואים את כולם עם קוד אחד. מקלידים את הקוד מההגדרות של אח או אחות.</p>
+    <label class="fld"><span>קוד המשפחה שלהם</span><input id="j-code" inputmode="numeric" maxlength="6" placeholder="6 ספרות"></label>
+    <div class="row"><button class="btn" data-act="join-go">הצטרפות</button><button class="btn ghost" data-act="close">ביטול</button></div>`),
+  'join-go': async el => {
+    const code = $('#j-code').value.trim();
+    if (!/^\d{6}$/.test(code)) { toast('קוד משפחה הוא 6 ספרות'); return; }
+    if (code === S.familyCode) { toast('זה כבר הקוד שלך'); return; }
+    el.disabled = true;
+    const ok = await sync.familyExists(code);
+    el.disabled = false;
+    if (ok === null) { toast('צריך אינטרנט כדי להצטרף'); return; }
+    if (!ok) { toast('לא מצאתי משפחה עם הקוד הזה'); return; }
+    closeSheet();
+    await sync.joinFamily(code);
+    toast('הצטרפת! מעכשיו זה קוד המשפחה שלך', 3500);
+    render();
+  },
   'copy-link': async () => {
     try { await navigator.clipboard.writeText('https://tinyurl.com/tichnuni'); toast('הקישור הועתק. אפשר להדביק בוואטסאפ!'); }
     catch { toast('לא הצלחתי להעתיק. הקישור: tinyurl.com/tichnuni'); }
@@ -994,7 +1059,7 @@ const actions = {
   install: async () => { if (installEvt) { installEvt.prompt(); await installEvt.userChoice; installEvt = null; render(); } },
   'open-file': async el => {
     const b = await getFile(el.dataset.id);
-    if (!b) { toast('הקובץ לא נמצא במכשיר'); return; }
+    if (!b) { toast('הקובץ שמור רק בטלפון שבו צירפו אותו'); return; }
     const url = URL.createObjectURL(b);
     if (el.dataset.mime.startsWith('image/')) openSheet(`<img class="full" src="${url}" alt="">`);
     else { const a = document.createElement('a'); a.href = url; a.target = '_blank'; a.rel = 'noopener'; a.click(); }
@@ -1180,6 +1245,19 @@ if (S.me) {
 try { history.replaceState(view, ''); } catch { }
 render();
 splash();
+
+// ---------- family sync ----------
+function onSync(kind) {
+  const typing = document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
+  const safe = !$('#sheet').classList.contains('open') && !typing && !['eventForm', 'onbKid', 'onbParent'].includes(view.name);
+  if (kind === 'status' && view.name !== 'settings') return;
+  if (view.name === 'eventPage' && !S.events[view.p.id]) { if (safe) go('home', {}, true); return; }
+  if (safe) render(); else renderLater = true;
+}
+sync.init({ state: S, save, changed: onSync });
+onSave(() => sync.noteSave());
+if (S.me?.role === 'kid' && S.kids[S.me.kidId]) sync.markMine(S.me.kidId);
+sync.start();
 
 if ('serviceWorker' in navigator && !inFrame && location.protocol === 'https:') {
   // A new version takes over by itself; reload once so the screen shows it.
