@@ -5,7 +5,7 @@ import { load, save, reset, uid, newFamilyCode, putFile, getFile, delFile, shrin
 import { icon, LOGO, MASCOT } from './icons.js';
 import { analyze } from './parse.js';
 import { extractFile } from './extract.js';
-const APP_VERSION = '0.5.2';
+const APP_VERSION = '0.5.3';
 import { APP_NAME, TYPES, SUBJECTS, extraColor, THEMES, GRADES, CHEERS, DONE_CHEERS, pick } from './content.js';
 
 const S = load();
@@ -527,7 +527,7 @@ function eventPage(p) {
           ${(e.warnings || []).map(w => `<p class="warn">${icon('warn')}<span>${esc(w)}</span></p>`).join('')}
           ${Object.entries(byDate).map(([d, list]) => `<div class="pday ${d === D.today() ? 'is-today' : ''} ${d < D.today() ? 'is-past' : ''}"><h3>${Math.abs(D.diffDays(D.today(), d)) <= 1 ? D.relDays(d) + ' · ' : ''}יום ${D.DAYS[D.weekday(d)]} ${D.fmtShort(d)}</h3>${list.map(t => editing && !t.done && t.kind === 'work' ? unitRow(t, e, false) : taskRow(t, false, true)).join('')}</div>`).join('')}
           ${editing ? `<button class="btn link" data-act="unit-add" data-id="${esc(e.id)}">${icon('plus')} הוספת משימה</button>` : ''}
-          ${canEdit && !editing ? `<button class="btn ghost wide" data-act="build" data-id="${esc(e.id)}">סדר לי את התכנית מחדש</button>` : ''}`}
+          ${canEdit && !editing ? `<button class="btn big wide" data-act="plan-ok">${icon('check')} אישור</button>` : ''}`}
       </section>
       ${e.tips?.length ? `<section class="card tips"><h2>${icon('sparkle')} טיפים מהמורה</h2><ul>${e.tips.map(t => `<li>${esc(t)}</li>`).join('')}</ul></section>` : ''}
       ${e.message || mats || files ? `<section class="card"><h2>חומרי לימוד</h2>
@@ -803,6 +803,7 @@ const actions = {
     go('eventPage', { id: e.id }, true);
   },
   'edit-plan': () => { editPlan = !editPlan; render(); },
+  'plan-ok': () => { editPlan = false; go('home', {}, true); depth = 0; toast('התכנית שמורה! המשימות של היום מחכות כאן'); },
   'unit-edit': el => {
     const e = S.events[el.dataset.id];
     const u = ensureUnits(e).find(x => String(x.key) === el.dataset.k);
