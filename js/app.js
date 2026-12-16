@@ -5,7 +5,7 @@ import { load, save, reset, uid, newFamilyCode, putFile, getFile, delFile, shrin
 import { icon, LOGO, MASCOT } from './icons.js';
 import { analyze } from './parse.js';
 import { extractFile } from './extract.js';
-const APP_VERSION = '0.5.0';
+const APP_VERSION = '0.5.1';
 import { APP_NAME, TYPES, SUBJECTS, extraColor, THEMES, GRADES, CHEERS, DONE_CHEERS, pick } from './content.js';
 
 const S = load();
@@ -127,6 +127,12 @@ function taskRow(t, showEvent = true, full = false) {
   </label>`;
 }
 
+// On the home screen a kid can swipe an event sideways to delete it.
+function swipeCard(e) {
+  if (isParent()) return eventCard(e);
+  return `<div class="swipe" data-id="${esc(e.id)}"><div class="swipe-bg" aria-hidden="true">${icon('trash')}${icon('trash')}</div>${eventCard(e)}</div>`;
+}
+
 function eventCard(e) {
   const k = kid();
   const col = subjectColor(k, e.subject);
@@ -230,14 +236,14 @@ function home() {
       </section>` : ''}
       ${Object.keys(months).length ? Object.entries(months).map(([m, list]) => {
         const [y, mm] = m.split('-').map(Number);
-        return `<section class="month"><h2>${D.MONTHS[mm - 1]} ${y !== new Date().getFullYear() ? y : ''}</h2>${list.map(eventCard).join('')}</section>`;
+        return `<section class="month"><h2>${D.MONTHS[mm - 1]} ${y !== new Date().getFullYear() ? y : ''}</h2>${list.map(swipeCard).join('')}</section>`;
       }).join('') : `<section class="card empty">
         ${MASCOT('m-empty')}
         <h2>עוד אין אירועים</h2>
         <p>${isParent() ? 'כשהילד יוסיף מבחן, עבודה או ספר לקריאה, הם יופיעו כאן.' : 'יש מבחן, עבודה או ספר לקרוא? מוסיפים אותם, ואני אעזור לך לחלק את הלימוד.'}</p>
         ${isParent() ? '' : `<button class="btn" data-act="tab" data-v="add">${icon('plus')} הוסף אירוע</button>`}
       </section>`}
-      ${past.length ? `<details class="past"><summary>אירועים שעברו (${past.length})</summary>${past.map(eventCard).join('')}</details>` : ''}
+      ${past.length ? `<details class="past"><summary>אירועים שעברו (${past.length})</summary>${past.map(swipeCard).join('')}</details>` : ''}
     </div>`;
 }
 
@@ -607,7 +613,7 @@ function openSheet(html) {
   s.setAttribute('aria-hidden', 'false');
   afterRender();
 }
-function closeSheet() { const s = $('#sheet'); s.classList.remove('open'); s.setAttribute('aria-hidden', 'true'); }
+function closeSheet() { const s = $('#sheet'); s.classList.remove('open'); s.setAttribute('aria-hidden', 'true'); resetSwipes(); }
 let confirmFn = null;
 function confirmSheet(title, text, ok, fn, danger = false) {
   confirmFn = fn;
@@ -838,7 +844,8 @@ const actions = {
   },
   'del-ev': el => {
     const e = S.events[el.dataset.id];
-    confirmSheet('למחוק את האירוע?', `<p>${esc(e.title)} וכל התכנית שלו יימחקו.</p>`, 'מחיקה', () => {
+    const doneN = Object.values(S.tasks).filter(t => t.eventId === e.id && t.done).length;
+    confirmSheet(`${icon('trash')} למחוק את האירוע?`, `<p><b>${esc(e.title)}</b> · ${D.fmtShort(e.date)}</p><p>האירוע וכל תכנית הלימוד שלו יימחקו${doneN ? `, כולל ${doneN === 1 ? 'משימה אחת' : doneN + ' משימות'} שכבר ${G('סימנת', 'סימנת')}` : ''}. אי אפשר לבטל את זה.</p>`, 'כן, למחוק', () => {
       const k = kid();
       (e.files || []).forEach(f => delFile(f.id));
       Object.values(S.tasks).filter(t => t.eventId === e.id).forEach(t => delete S.tasks[t.id]);
@@ -898,7 +905,56 @@ const actions = {
   },
 };
 
+// ---------- swipe to delete ----------
+let sw = null, swipedAt = 0;
+function resetSwipes() {
+  document.querySelectorAll('.swipe.open, .swipe.dragging').forEach(w => {
+    w.classList.remove('open', 'dragging', 'left', 'right');
+    const c = w.querySelector('.ev'); if (c) c.style.transform = '';
+  });
+}
+document.addEventListener('pointerdown', e => {
+  const w = e.target.closest('.swipe');
+  if (!w || (e.pointerType === 'mouse' && e.button !== 0)) return;
+  sw = { w, card: w.querySelector('.ev'), x: e.clientX, y: e.clientY, dx: 0, on: false, id: e.pointerId };
+});
+document.addEventListener('pointermove', e => {
+  if (!sw || e.pointerId !== sw.id) return;
+  const dx = e.clientX - sw.x, dy = e.clientY - sw.y;
+  if (!sw.on) {
+    if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) { sw = null; return; } // scrolling
+    if (Math.abs(dx) < 12) return;
+    sw.on = true;
+    sw.w.classList.add('dragging');
+    try { sw.w.setPointerCapture(e.pointerId); } catch { }
+  }
+  sw.dx = dx;
+  sw.w.classList.toggle('right', dx > 0);
+  sw.w.classList.toggle('left', dx < 0);
+  sw.card.style.transform = `translateX(${dx}px)`;
+});
+function swipeEnd(e) {
+  if (!sw || e.pointerId !== sw.id) return;
+  const { w, card, dx, on } = sw;
+  sw = null;
+  if (!on) return;
+  swipedAt = Date.now();
+  w.classList.remove('dragging');
+  if (Math.abs(dx) > Math.min(110, w.offsetWidth * 0.3)) {
+    w.classList.add('open');
+    card.style.transform = `translateX(${dx > 0 ? 84 : -84}px)`;
+    if (navigator.vibrate) try { navigator.vibrate(15); } catch { }
+    actions['del-ev']({ dataset: { id: w.dataset.id } });
+  } else {
+    card.style.transform = '';
+    w.classList.remove('left', 'right');
+  }
+}
+document.addEventListener('pointerup', swipeEnd);
+document.addEventListener('pointercancel', swipeEnd);
+
 document.addEventListener('click', e => {
+  if (Date.now() - swipedAt < 400 && e.target.closest('.swipe')) { e.preventDefault(); e.stopPropagation(); return; }
   const el = e.target.closest('[data-act]');
   if (!el || el.tagName === 'INPUT') return;
   if (el.closest('#sheet') && el === $('#sheet')) return;

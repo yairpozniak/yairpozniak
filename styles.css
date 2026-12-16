@@ -361,3 +361,15 @@ img.full { width: 100%; border-radius: 14px; }
 @keyframes pulse { from { opacity: .4; } to { opacity: 1; } }
 #ev-details { display: grid; gap: 16px; }
 .suggest p { margin: 0; }
+
+/* ---------- swipe an event to delete it ---------- */
+.swipe { position: relative; border-radius: var(--r); overflow: hidden; }
+html, body { overflow-x: clip; }
+.past .swipe + .swipe { margin-top: 10px; }
+.swipe .ev { position: relative; touch-action: pan-y; transition: transform .22s ease; }
+.swipe.dragging .ev { transition: none; }
+.swipe-bg { position: absolute; inset: 0; border-radius: var(--r); background: var(--bad, #e11d48); color: #fff; display: flex; align-items: center; justify-content: space-between; padding: 0 26px; opacity: 0; transition: opacity .15s; }
+.swipe.left .swipe-bg, .swipe.right .swipe-bg, .swipe.open .swipe-bg { opacity: 1; }
+.swipe-bg .ic { width: 28px; height: 28px; }
+.swipe.left .swipe-bg .ic:last-child, .swipe.right .swipe-bg .ic:first-child { visibility: hidden; }
+#sheet h2 .ic { width: 22px; height: 22px; vertical-align: -3px; color: var(--bad, #e11d48); }
