@@ -4,6 +4,7 @@ import { schedule, makeUnits, dayOffWarnings, DAILY_CAP } from './planner.js';
 import { load, save, reset, uid, newFamilyCode, putFile, getFile, delFile, shrinkImage } from './store.js';
 import { icon, LOGO, MASCOT } from './icons.js';
 import { parseMessage } from './parse.js';
+const APP_VERSION = '0.3.1';
 import { APP_NAME, TYPES, SUBJECTS, extraColor, THEMES, GRADES, CHEERS, DONE_CHEERS, pick } from './content.js';
 
 const S = load();
@@ -514,7 +515,7 @@ function settings() {
         <button class="chip add" data-act="add-user">${icon('plus')} משתמש חדש</button></div>
         <button class="btn link danger" data-act="wipe">מחיקת כל הנתונים במכשיר</button>
       </section>
-      <p class="ver">${APP_NAME} · גרסת ניסיון 0.1</p>
+      <p class="ver">${APP_NAME} · גרסה ${APP_VERSION}</p>
     </div>`;
 }
 
@@ -896,17 +897,14 @@ render();
 splash();
 
 if ('serviceWorker' in navigator && !inFrame && location.protocol === 'https:') {
-  navigator.serviceWorker.register('sw.js').then(reg => {
-    reg.addEventListener('updatefound', () => {
-      const nw = reg.installing;
-      nw?.addEventListener('statechange', () => {
-        if (nw.state === 'installed' && navigator.serviceWorker.controller) {
-          const t = $('#toast');
-          t.innerHTML = 'יש גרסה חדשה! <button class="btn small" id="upd">לרענן</button>';
-          t.classList.add('show');
-          $('#upd').onclick = () => { nw.postMessage('skip'); location.reload(); };
-        }
-      });
-    });
-  }).catch(() => { });
+  // A new version takes over by itself; reload once so the screen shows it.
+  let reloaded = false;
+  const hadController = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController || reloaded) return;
+    reloaded = true;
+    if (view.name === 'eventForm') { toast('עודכנה גרסה חדשה. היא תופיע בפתיחה הבאה.'); return; }
+    location.reload();
+  });
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(reg => reg.update()).catch(() => { });
 }
