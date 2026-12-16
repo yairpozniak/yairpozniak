@@ -455,6 +455,7 @@ function settings() {
       </section>
       <section class="card">
         <h2>${icon('phone')} התקנה בטלפון</h2>
+        <p>הקישור לשליחה לבני המשפחה: <b dir="ltr">tinyurl.com/tichnuni</b> <button class="btn small" data-act="copy-link">העתקה</button></p>
         ${standalone ? `<p>האפליקציה מותקנת. ${icon('check')}</p>` : ios ? `<ol class="steps"><li>פותחים את הקישור ב-Safari</li><li>לוחצים על כפתור השיתוף ${icon('share')}</li><li>בוחרים "הוספה למסך הבית"</li></ol>` :
           `<p>${installEvt ? '' : 'פותחים את הקישור ב-Chrome ובוחרים "התקנת אפליקציה" בתפריט.'}</p>${installEvt ? `<button class="btn" data-act="install">${icon('phone')} התקנה</button>` : ''}`}
       </section>
@@ -689,6 +690,10 @@ const actions = {
     k[key] = key === 'grade' ? Number(v) : v;
     if (key === 'grade') replan(k); else save();
     render();
+  },
+  'copy-link': async () => {
+    try { await navigator.clipboard.writeText('https://tinyurl.com/tichnuni'); toast('הקישור הועתק. אפשר להדביק בוואטסאפ!'); }
+    catch { toast('לא הצלחתי להעתיק. הקישור: tinyurl.com/tichnuni'); }
   },
   install: async () => { if (installEvt) { installEvt.prompt(); await installEvt.userChoice; installEvt = null; render(); } },
   'open-file': async el => {
