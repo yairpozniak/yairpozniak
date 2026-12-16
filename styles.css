@@ -380,3 +380,12 @@ input[type=date].empty:focus::-webkit-datetime-edit { color: inherit; }
 .file .odd { color: light-dark(#b45309, #fdba74); font-weight: 600; display: inline-flex; gap: 3px; align-items: center; }
 .file .odd .ic { width: 13px; height: 13px; }
 .file:has(.odd) { border-color: color-mix(in srgb, var(--warn) 60%, transparent); }
+
+/* ---------- home day card: move between days ---------- */
+#today-card { touch-action: pan-y; transition: transform .2s ease; }
+.today-head .day-title { flex: 1; min-width: 0; }
+.day-nav { flex: none; min-width: 36px; min-height: 36px; color: var(--mute); margin-inline: -6px; }
+.day-ev { display: flex; gap: 6px; align-items: center; width: 100%; text-align: start; font: inherit; font-size: 14px; color: var(--ink, inherit); background: color-mix(in srgb, var(--s) 14%, var(--card)); border: 0; border-inline-start: 4px solid var(--s); border-radius: 12px; padding: 8px 10px; margin-bottom: 6px; cursor: pointer; }
+.day-ev .ic { width: 16px; height: 16px; color: var(--s); }
+.swipe-hint { margin: 6px 0 0; text-align: center; font-size: 12px; color: var(--mute); }
+.btn.link.center { display: block; margin: 6px auto 0; }

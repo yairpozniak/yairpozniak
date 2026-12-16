@@ -5,7 +5,7 @@ import { load, save, reset, uid, newFamilyCode, putFile, getFile, delFile, shrin
 import { icon, LOGO, MASCOT } from './icons.js';
 import { analyze } from './parse.js';
 import { extractFile } from './extract.js';
-const APP_VERSION = '0.5.7';
+const APP_VERSION = '0.5.8';
 import { APP_NAME, TYPES, SUBJECTS, extraColor, THEMES, GRADES, CHEERS, DONE_CHEERS, pick } from './content.js';
 
 const S = load();
@@ -15,7 +15,8 @@ const inFrame = (() => { try { return window.self !== window.top; } catch { retu
 
 let view = { name: 'home', p: {} };
 let depth = 0;           // how many screens we pushed, for the back button
-let viewKid = null;      // parent: which kid is shown
+let viewKid = null;
+let homeDay = null;     // which day the home card shows (today by default)      // parent: which kid is shown
 let draft = null;        // onboarding / event form scratch
 let cheer = '';
 
@@ -207,11 +208,16 @@ function home() {
   const evs = kidEvents(k);
   const upcoming = evs.filter(e => e.date >= t0);
   const past = evs.filter(e => e.date < t0).reverse();
-  const todays = kidTasks(k).filter(t => t.date === t0).sort((a, b) => (a.ord ?? 0) - (b.ord ?? 0));
+  if (!homeDay || homeDay < D.addDays(t0, -7)) homeDay = t0;
+  const day = homeDay;
+  const todays = kidTasks(k).filter(t => t.date === day).sort((a, b) => (a.ord ?? 0) - (b.ord ?? 0));
   const miss = missed(k);
   const st = streak(k);
   const doneToday = todays.filter(t => t.done).length;
-  const off = (k.blocked || []).includes(t0);
+  const off = (k.blocked || []).includes(day);
+  const rel = Math.abs(D.diffDays(t0, day)) <= 1 ? D.relDays(day) : '';
+  const dayTitle = day === t0 ? (isParent() ? `היום של ${esc(k.name)}` : 'היום שלי') : rel ? rel : `יום ${D.DAYS[D.weekday(day)]}`;
+  const dayEvents = evs.filter(e => e.date === day);
 
   const months = {};
   upcoming.forEach(e => (months[e.date.slice(0, 7)] ||= []).push(e));
@@ -222,11 +228,17 @@ function home() {
     </header>
     <div class="wrap">
       ${kidSwitcher(false)}
-      <section class="card today">
-        <div class="today-head"><div><h2>${isParent() ? `היום של ${esc(k.name)}` : 'היום שלי'}</h2><p class="sub">${D.fmtLong(t0)} · ${hebDate(t0)}</p></div>
-        ${todays.length ? `<span class="ring" style="--p:${Math.round((doneToday / todays.length) * 100)}"><b>${doneToday}/${todays.length}</b></span>` : ''}</div>
-        ${todays.length ? todays.map(t => taskRow(t)).join('') :
-          `<p class="rest">${off ? 'היום מסומן כיום חופשי. תהנו!' : upcoming.some(e => e.planned) ? 'אין משימות להיום. זמן לנוח!' : isParent() ? 'אין משימות להיום.' : 'אין משימות להיום. כשתבנה תכנית לימוד, המשימות יופיעו כאן.'}</p>`}
+      <section class="card today" id="today-card">
+        <div class="today-head">
+          <button class="icon-btn day-nav" data-act="hday" data-v="-1" aria-label="יום קודם">${icon('right')}</button>
+          <div class="day-title"><h2>${dayTitle}</h2><p class="sub">${D.fmtLong(day)} · ${hebDate(day)}</p></div>
+          ${todays.length ? `<span class="ring" style="--p:${Math.round((doneToday / todays.length) * 100)}"><b>${doneToday}/${todays.length}</b></span>` : ''}
+          <button class="icon-btn day-nav" data-act="hday" data-v="1" aria-label="יום הבא">${icon('left')}</button>
+        </div>
+        ${dayEvents.map(e => `<button class="day-ev" data-act="open-ev" data-id="${esc(e.id)}" style="--s:${subjectColor(k, e.subject)}">${icon(TYPES[e.type].icon)} ${day === t0 ? 'היום' : 'ביום הזה'}: <b>${esc(e.title)}</b></button>`).join('')}
+        ${todays.length ? todays.map(t => taskRow(t, true)).join('') :
+          `<p class="rest">${off ? 'יום חופשי. תהנו!' : day !== t0 ? (day < t0 ? 'לא היו משימות ביום הזה.' : 'אין משימות ביום הזה.') : upcoming.some(e => e.planned) ? 'אין משימות להיום. זמן לנוח!' : isParent() ? 'אין משימות להיום.' : 'אין משימות להיום. כשתבנה תכנית לימוד, המשימות יופיעו כאן.'}</p>`}
+        ${day !== t0 ? `<button class="btn link center" data-act="hday" data-v="0">חזרה להיום</button>` : `<p class="swipe-hint">אפשר להחליק כדי לראות את מחר</p>`}
       </section>
       ${miss.length ? `<section class="card missed">
         <h2>${icon('warn')} ${miss.length === 1 ? 'משימה אחת מחכה' : `${miss.length} משימות מחכות`} מהימים הקודמים</h2>
@@ -675,7 +687,7 @@ function chime(big = false) {
 
 // ---------- actions ----------
 const actions = {
-  tab: el => { draft = null; if (el.dataset.v === 'add') go('eventForm', {}); else go(el.dataset.v); },
+  tab: el => { draft = null; if (el.dataset.v === 'home') homeDay = null; if (el.dataset.v === 'add') go('eventForm', {}); else go(el.dataset.v); },
   go: el => { if (el.dataset.v !== 'welcome') draft = null; go(el.dataset.v); },
   back: () => { draft = null; if (depth > 0) history.back(); else go('home', {}, true); },
   close: () => closeSheet(),
@@ -810,6 +822,7 @@ const actions = {
     go('eventPage', { id: e.id }, true);
   },
   'edit-plan': () => { editPlan = !editPlan; render(); },
+  hday: el => moveDay(Number(el.dataset.v)),
   'plan-ok': () => { editPlan = false; go('home', {}, true); depth = 0; toast('התכנית שמורה! המשימות של היום מחכות כאן'); },
   'unit-edit': el => {
     const e = S.events[el.dataset.id];
@@ -941,6 +954,46 @@ document.addEventListener('pointermove', e => {
   sw.w.classList.toggle('left', dx < 0);
   sw.card.style.transform = `translateX(${dx}px)`;
 });
+// Swiping the day card: finger to the right shows the next day (Hebrew reads right to left).
+let ds = null;
+function moveDay(n) {
+  const t0 = D.today();
+  const next = n === 0 ? t0 : D.addDays(homeDay || t0, n);
+  if (next < D.addDays(t0, -7) || next > D.addDays(t0, 90)) return;
+  homeDay = next;
+  render();
+  const c = $('#today-card');
+  if (c && n && !reduced()) c.animate([{ transform: `translateX(${n > 0 ? -40 : 40}px)`, opacity: 0.3 }, { transform: 'none', opacity: 1 }], { duration: 220, easing: 'ease-out' });
+}
+document.addEventListener('pointerdown', e => {
+  const c = e.target.closest('#today-card');
+  if (!c || (e.pointerType === 'mouse' && e.button !== 0)) return;
+  ds = { c, x: e.clientX, y: e.clientY, dx: 0, on: false, id: e.pointerId };
+});
+document.addEventListener('pointermove', e => {
+  if (!ds || e.pointerId !== ds.id) return;
+  const dx = e.clientX - ds.x, dy = e.clientY - ds.y;
+  if (!ds.on) {
+    if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) { ds = null; return; }
+    if (Math.abs(dx) < 12) return;
+    ds.on = true;
+    try { ds.c.setPointerCapture(e.pointerId); } catch { }
+  }
+  ds.dx = dx;
+  ds.c.style.transform = `translateX(${dx * 0.5}px)`;
+});
+function daySwipeEnd(e) {
+  if (!ds || e.pointerId !== ds.id) return;
+  const { c, dx, on } = ds;
+  ds = null;
+  if (!on) return;
+  swipedAt = Date.now();
+  c.style.transform = '';
+  if (Math.abs(dx) > 60) moveDay(dx > 0 ? 1 : -1);
+}
+document.addEventListener('pointerup', daySwipeEnd);
+document.addEventListener('pointercancel', daySwipeEnd);
+
 function swipeEnd(e) {
   if (!sw || e.pointerId !== sw.id) return;
   const { w, card, dx, on } = sw;
@@ -962,7 +1015,7 @@ document.addEventListener('pointerup', swipeEnd);
 document.addEventListener('pointercancel', swipeEnd);
 
 document.addEventListener('click', e => {
-  if (Date.now() - swipedAt < 400 && e.target.closest('.swipe')) { e.preventDefault(); e.stopPropagation(); return; }
+  if (Date.now() - swipedAt < 400 && e.target.closest('.swipe, #today-card')) { e.preventDefault(); e.stopPropagation(); return; }
   const el = e.target.closest('[data-act]');
   if (!el || el.tagName === 'INPUT') return;
   if (el.closest('#sheet') && el === $('#sheet')) return;
