@@ -8,10 +8,16 @@ export const TYPES = {
   presentation: { label: 'פרזנטציה', icon: 'presentation' },
 };
 
+// Elementary (ג׳–ו׳) and middle school (ז׳–ט׳) subject lists.
 export const SUBJECTS = [
   ['מתמטיקה', '#2f6ff0'], ['שפה', '#e5397a'], ['אנגלית', '#e89a00'], ['מדעים', '#0fa08c'],
   ['תנ״ך', '#7b55e8'], ['היסטוריה', '#b0601c'], ['גאוגרפיה', '#2f9e44'], ['מולדת וחברה', '#e0522d'],
   ['ערבית', '#0c88b0'], ['אחר', '#6f7a8e'],
+];
+export const SUBJECTS_MIDDLE = [
+  ['מתמטיקה', '#2f6ff0'], ['לשון', '#e5397a'], ['ספרות', '#c2185b'], ['אנגלית', '#e89a00'], ['מדעים', '#0fa08c'],
+  ['תנ״ך', '#7b55e8'], ['היסטוריה', '#b0601c'], ['גאוגרפיה', '#2f9e44'], ['אזרחות', '#e0522d'],
+  ['ערבית', '#0c88b0'], ['צרפתית', '#3949ab'], ['אחר', '#6f7a8e'],
 ];
 const EXTRA = ['#c2410c', '#0e7490', '#a21caf', '#4d7c0f', '#be123c', '#1d4ed8'];
 export const extraColor = i => EXTRA[i % EXTRA.length];
@@ -25,7 +31,7 @@ export const THEMES = {
   grape: { name: 'ענב', c: '#7552e6', soft: '#eee9ff' },
 };
 
-export const GRADES = [[3, 'ג׳'], [4, 'ד׳'], [5, 'ה׳'], [6, 'ו׳']];
+export const GRADES = [[3, 'ג׳'], [4, 'ד׳'], [5, 'ה׳'], [6, 'ו׳'], [7, 'ז׳'], [8, 'ח׳'], [9, 'ט׳']];
 
 // Each entry is [to a boy, to a girl] or one neutral string.
 export const CHEERS = [

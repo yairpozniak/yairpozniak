@@ -6,8 +6,8 @@ import * as sync from './sync.js';
 import { icon, LOGO, MASCOT } from './icons.js';
 import { analyze } from './parse.js';
 import { extractFile } from './extract.js';
-const APP_VERSION = '0.8.0';
-import { APP_NAME, TYPES, SUBJECTS, extraColor, THEMES, GRADES, CHEERS, DONE_CHEERS, pick } from './content.js';
+const APP_VERSION = '0.9.0';
+import { APP_NAME, TYPES, SUBJECTS, SUBJECTS_MIDDLE, extraColor, THEMES, GRADES, CHEERS, DONE_CHEERS, pick } from './content.js';
 
 const S = load();
 const $ = s => document.querySelector(s);
@@ -31,8 +31,19 @@ function kid() {
 const G = (m, f) => (kid()?.gender === 'f' ? f : m);
 const kidEvents = k => Object.values(S.events).filter(e => e.kidId === k.id).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
 const kidTasks = k => Object.values(S.tasks).filter(t => t.kidId === k.id);
-const subjects = k => [...SUBJECTS, ...(k?.subjects || []).map((s, i) => [s, extraColor(i)])];
-const subjectColor = (k, name) => (subjects(k).find(s => s[0] === name) || [, '#6f7a8e'])[1];
+const baseSubjects = k => ((k?.grade || 4) >= 7 ? SUBJECTS_MIDDLE : SUBJECTS);
+const subjects = k => [...baseSubjects(k), ...(k?.subjects || []).map((s, i) => [s, extraColor(i)])];
+const subjectColor = (k, name) => (subjects(k).find(s => s[0] === name) || SUBJECTS_MIDDLE.find(s => s[0] === name) || SUBJECTS.find(s => s[0] === name) || [, '#6f7a8e'])[1];
+// The text reader knows all subjects; fit its answer to the kid's school stage.
+function fitSubject(k, name, text) {
+  if (!name) return name;
+  const middle = (k?.grade || 4) >= 7;
+  if (middle && name === 'שפה') return /ספרות/.test(text) ? 'ספרות' : 'לשון';
+  if (middle && name === 'מולדת וחברה') return 'אזרחות';
+  if (!middle && (name === 'לשון' || name === 'ספרות')) return 'שפה';
+  if (!middle && name === 'אזרחות') return 'מולדת וחברה';
+  return name;
+}
 
 function replan(k) {
   const res = schedule({ grade: k.grade, blocked: k.blocked || [], events: kidEvents(k), tasks: kidTasks(k), today: D.today() });
@@ -519,6 +530,7 @@ function analyzeDraft() {
   draft.found = a;
   const t = draft._t;
   if (a.type && !t.type) draft.type = a.type;
+  if (a.subject) a.subject = fitSubject(k, a.subject, text);
   if (a.subject && !t.subject) {
     draft.subject = a.subject;
     if (!subjects(k).some(s => s[0] === a.subject)) { (k.subjects ||= []).push(a.subject); save(); }

@@ -2,18 +2,18 @@
 // Unit of time = one 15-minute session.
 import { addDays } from './dates.js';
 
-// Sessions per day, by grade (3 = ג׳ ... 6 = ו׳)
-export const DAILY_CAP = { 3: 1, 4: 2, 5: 2, 6: 4 };
+// Tasks per day, by grade (3 = ג׳ ... 9 = ט׳)
+export const DAILY_CAP = { 3: 1, 4: 2, 5: 2, 6: 4, 7: 4, 8: 5, 9: 5 };
 // How much fits in one session for a test: pages to study / exercises to solve
 // Without topics, a test's material is split into tasks of this size
 const PAGES_PER = 4, WORDS_PER = 5, EX_PER = 5;
 // Pages of reading per session
-const READ_RATE = { 3: 4, 4: 6, 5: 8, 6: 10 };
+const READ_RATE = { 3: 4, 4: 6, 5: 8, 6: 10, 7: 12, 8: 15, 9: 15 };
 // Review sessions on the day before a test
-const REVIEW = { 3: 1, 4: 1, 5: 2, 6: 2 };
+const REVIEW = { 3: 1, 4: 1, 5: 2, 6: 2, 7: 2, 8: 2, 9: 2 };
 export const EFFORT_HOURS = { S: 1, M: 2, L: 4 };
 
-const g = grade => (grade >= 3 && grade <= 6 ? grade : 4);
+const g = grade => (grade >= 3 && grade <= 9 ? grade : 4);
 // Wrapped in LTR isolates so '40–43' isn't flipped to '43–40' inside Hebrew text.
 const range = (a, b) => (a === b ? `${a}` : `\u2066${a}–${b}\u2069`);
 
