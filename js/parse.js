@@ -1,28 +1,27 @@
-// Reads a pasted message from the teacher (WhatsApp / Webtop) and guesses
-// what the event is: type, subject, date, pages and exercises.
+// Reads what the teacher sent (a WhatsApp / Webtop message, or the text of a Word / PDF file)
+// and works out the event: type, subject, date, and what to study, with links and book pages
+// attached to the topic they belong to. Rule based, no AI.
 import { addDays, weekday, pad } from './dates.js';
 
-// For each subject: its names (strong), and words that only hint at it (weak, e.g.
-// "הבנת הנקרא" also appears in English homework).
+// ---------- subject ----------
 const NB = '(?<![א-ת])', NA = '(?![א-ת])';
 const SUBJECTS = [
-  ['מתמטיקה', 'מתמטיקה|חשבון', 'גאומטרי|הנדסה|שברים|כפל|חילוק'],
+  ['מתמטיקה', 'מתמטיקה|חשבון', 'גאומטרי|גיאומטרי|הנדסה|שברים|כפל|חילוק'],
   ['שפה', `${NB}שפה${NA}|עברית|לשון`, 'הבנת הנקרא|חיבור|דקדוק'],
   ['אנגלית', 'אנגלית|english', 'vocabulary|unit|grammar'],
-  ['מדעים', `מדעים|${NB}מדע${NA}`, 'ניסוי'],
+  ['מדעים', `מדעים|${NB}מדע${NA}`, 'ניסוי|בעלי החיים|בעלי חיים'],
   ['תנ״ך', 'תנ["״\']?ך', `${NB}תורה${NA}|פרק\\s+[א-ת]"?[א-ת]?\\s+ב`],
   ['היסטוריה', 'היסטוריה', ''],
   ['גאוגרפיה', 'גאוגרפיה|גיאוגרפיה', 'מפה'],
   ['מולדת וחברה', 'מולדת|חברה ואזרחות|מולד"?ת', ''],
   ['ערבית', 'ערבית', ''],
 ].map(([name, strong, weak]) => ({ name, strong: new RegExp(strong, 'i'), weak: weak ? new RegExp(weak, 'i') : null, names: strong }));
-const EVENT_WORDS = 'מבחן|בוחן|מבדק|עבודה|פרויקט|פרוייקט|מצגת|פרזנטציה|הגשה|חומר';
+const EVENT_WORDS = 'מבחן|בוחן|מבדק|עבודה|פרויקט|פרוייקט|מצגת|פרזנטציה|הגשה|חומר|משימת(?:\\s+ה)?\\s*הצלחה|מורה|המורה';
 
-// Which subject is the message about?
 function findSubject(t, extra) {
-  // 1. "מבחן באנגלית", "עבודה במדעים", "החומר למבחן בחשבון"
+  // 1. "מבחן באנגלית", "מבחן המחצית במתמטיקה", "מורה לאנגלית"
   for (const s of [...extra.map(n => ({ name: n, names: n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') })), ...SUBJECTS]) {
-    if (new RegExp(`(?:${EVENT_WORDS})\\s+(?:ב|של\\s+|ל)?(?:${s.names})`, 'i').test(t)) return s.name;
+    if (new RegExp(`(?:${EVENT_WORDS})(?:\\s+ה[א-ת]+)?\\s+(?:ב|של\\s+|ל)?(?:${s.names})`, 'i').test(t)) return s.name;
   }
   // 2. Score: a subject's name counts 3, a hint 1; ties go to the one mentioned first.
   let best = null;
@@ -31,7 +30,7 @@ function findSubject(t, extra) {
     const weak = s.weak ? t.match(new RegExp(s.weak.source, 'gi')) || [] : [];
     let score = strong.length * 3 + weak.length;
     if (s.name === 'אנגלית') {
-      const latin = (t.match(/[a-z]/gi) || []).length, heb = (t.match(/[א-ת]/g) || []).length;
+      const latin = (t.replace(/https?:\/\/\S+/g, '').match(/[a-z]/gi) || []).length, heb = (t.match(/[א-ת]/g) || []).length;
       if (latin > 40 && latin > heb * 0.5) score += 4; // the material itself is in English
     }
     if (!score) continue;
@@ -41,111 +40,276 @@ function findSubject(t, extra) {
   }
   return best?.name;
 }
+
+// ---------- date ----------
 const DAY_WORDS = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'];
+const DATE_CONTEXT = /מבחן|בוחן|מבדק|יתקיים|תתקיים|הגשה|להגיש|בתאריך|ביום|משימת|מצגת|להציג/;
 
-// Bulleted lines: "* ...", "- ...", "• ...", "1. ...", "1) ..."
-const BULLET = /^\s*(?:[*\-•·▪◦●○➢✔️✅]+|\d{1,2}[.)])\s*/;
-const PREP_HEAD = /כיצד|איך\s+(?:מתכוננים|להתכונן|ללמוד)|מומלץ|המלצות|להתכונן|הכנה ל|דרכי למידה/;
-
-function tidy(line) {
-  let x = line.replace(BULLET, '').replace(/\s+/g, ' ').trim().replace(/[:：.]\s*$/, '');
-  if (x.length > 120) { x = x.slice(0, 118); x = x.slice(0, x.lastIndexOf(' ')) + '…'; }
-  return x;
-}
-const mostlyLatinList = x => (x.match(/[a-z]/gi) || []).length > (x.match(/[א-ת]/g) || []).length * 2 && x.includes(',');
-
-// What to study. Prefer the teacher's "how to prepare" list; otherwise the bulleted topics.
-export function extractTopics(text) {
-  const lines = text.split(/\r?\n/);
-  for (let i = 0; i < lines.length; i++) {
-    if (BULLET.test(lines[i]) || !PREP_HEAD.test(lines[i])) continue;
-    const items = [];
-    for (let j = i + 1; j < lines.length; j++) {
-      const l = lines[j];
-      if (!l.trim()) { if (items.length) { if (!BULLET.test(lines[j + 1] || '')) break; } continue; }
-      if (!BULLET.test(l)) { if (items.length) break; else continue; }
-      const x = tidy(l);
-      if (x.length > 4) items.push(x);
+function findDate(t, today) {
+  const [ty, tm] = today.split('-').map(Number);
+  const future = [], past = [];
+  for (const line of t.split('\n')) {
+    for (const m of line.matchAll(/(?<![\d.])(\d{1,2})[./](\d{1,2})(?:[./](\d{2,4}))?(?![\d]|\.\d)/g)) {
+      const d = +m[1], mo = +m[2];
+      if (d < 1 || d > 31 || mo < 1 || mo > 12) continue;
+      let y = m[3] ? (+m[3] < 100 ? 2000 + +m[3] : +m[3]) : ty;
+      if (!m[3] && mo < tm - 1) y = ty + 1; // "5.1" written in December means next year
+      const s = `${y}-${pad(mo)}-${pad(d)}`;
+      const hit = { s, ctx: DATE_CONTEXT.test(line) };
+      (s >= today ? future : past).push(hit);
     }
-    if (items.length >= 2) return { items, from: 'prep' };
   }
-  const items = [];
-  for (const l of lines) {
-    if (!BULLET.test(l)) continue;
-    const x = tidy(l);
-    if (x.length < 4 || mostlyLatinList(x)) continue;
-    // "Reading – long explanation" → keep the topic name and a short tail
-    const [head, ...rest] = x.split(/\s[–—-]\s/);
-    items.push(rest.length && head.length >= 3 ? `${head} – ${rest.join(' – ')}` : x);
+  const date = (future.find(x => x.ctx) || future[0])?.s;
+  if (date) return { date };
+  if (/מחרתיים/.test(t)) return { date: addDays(today, 2) };
+  if (/(?<![א-ת])מחר(?![א-ת])/.test(t)) return { date: addDays(today, 1) };
+  const m = t.match(/(?:ביום|יום)\s+(ראשון|שני|שלישי|רביעי|חמישי|שישי)(?:\s+הקרוב)?/);
+  if (m && !past.length) {
+    const want = DAY_WORDS.indexOf(m[1]);
+    return { date: addDays(today, (want - weekday(today) + 7) % 7 || 7) };
   }
-  return items.length >= 2 ? { items: items.slice(0, 8), from: 'bullets' } : null;
+  const p = past.find(x => x.ctx) || past.at(-1);
+  return p ? { pastDate: p.s } : {};
 }
 
-export function parseMessage(text, today, extraSubjects = []) {
-  if (!text || text.trim().length < 3) return null;
-  const t = text.replace(/[‎‏]/g, '');
+// ---------- lines and sections ----------
+const BULLET = /^\s*(?:[*\-•·▪◦●○➢►✔✅☑]+)\s*/;
+const NUMBER = /^\s*(?:\d{1,2}\s?[.)]|\.\d{1,2}|[א-י][.)])\s+/;
+const PREP_HEAD = /כיצד|איך\s+(?:מתכוננים|להתכונן|ללמוד)|מומלץ|המלצות|להתכונן|הכנה ל|דרכי למידה/;
+const URL_RE = /https?:\/\/[^\s<>"'״”)]+[^\s<>"'״”).,;:!?]/g;
+
+function classify(raw) {
+  const t = raw.replace(/\s+/g, ' ').trim();
+  if (!t) return null;
+  if (BULLET.test(t)) return { kind: 'bullet', t: t.replace(BULLET, '').trim() };
+  if (NUMBER.test(t)) return { kind: 'num', t: t.replace(NUMBER, '').trim() };
+  return { kind: 'plain', t };
+}
+
+const clean = x => x.replace(/\s+/g, ' ').trim().replace(/^[\s:–—-]+|[\s:：.,–—-]+$/g, '');
+
+function sections(lines) {
+  const L = lines.map(classify);
+  const nextOf = i => { for (let j = i + 1; j < L.length; j++) if (L[j]) return L[j]; return null; };
+  const blocks = [];
+  let cur = null;
+  L.forEach((l, i) => {
+    if (!l) return;
+    const nx = nextOf(i);
+    const hasUrl = /https?:\/\//.test(l.t);
+    if (l.kind === 'plain') {
+      if (nx && nx.kind !== 'plain' && l.t.length <= 64 && !hasUrl) { cur = { head: clean(l.t), hk: 'plain', items: [] }; blocks.push(cur); }
+      else cur = null;
+      return;
+    }
+    if (l.kind === 'num' && nx?.kind === 'bullet') { cur = { head: clean(l.t), hk: 'num', items: [] }; blocks.push(cur); return; }
+    if (l.kind === 'bullet' && /[:：]\s*$/.test(l.t) && nx && nx.kind !== 'plain') { cur = { head: clean(l.t), hk: 'sub', items: [] }; blocks.push(cur); return; }
+    if (!cur) { cur = { head: '', hk: 'none', items: [] }; blocks.push(cur); }
+    if (!hasUrl && l.t.length > 3) cur.items.push(l.t);
+  });
+  return blocks.filter(b => b.items.length);
+}
+
+// "חוקיות וסדרות: זיהוי כלל של..." → title + detail
+function splitItem(x) {
+  x = x.replace(/\s+/g, ' ').trim().replace(/[.;]\s*$/, '');
+  let m = x.match(/^([^:：(]{3,48}?)\s*[:：]\s+(.{4,})$/);
+  if (m) return { text: clean(m[1]), detail: m[2] };
+  m = x.match(/^(.{3,48}?)\s[–—-]\s(.{4,})$/);
+  if (m) return { text: clean(m[1]), detail: m[2] };
+  if (x.length <= 60) return { text: x };
+  const paren = x.indexOf('(');
+  if (paren >= 12 && paren <= 60) return { text: clean(x.slice(0, paren)), detail: x };
+  let cut = x.slice(0, 56);
+  cut = cut.slice(0, cut.lastIndexOf(' ')).replace(/[,،]$/, '') + '…';
+  return { text: cut, detail: x };
+}
+const short = x => { x = x.replace(/\s+/g, ' ').trim().replace(/[.;:]\s*$/, ''); if (x.length <= 130) return x; x = x.slice(0, 128); return x.slice(0, x.lastIndexOf(' ')) + '…'; };
+
+// ---------- matching links to topics ----------
+const STOP = new Set(['של', 'על', 'עם', 'את', 'כולל', 'כגון', 'לדוגמה', 'למשל', 'בין', 'גם', 'או', 'עד', 'תרגול', 'חזרה', 'נוסף', 'נוספות', 'משימות', 'משימה', 'עמ', 'עמוד', 'עמודים', 'ספר', 'בספר', 'קישור', 'קישורים', 'דפי', 'כמו', 'זה', 'כל', 'לא', 'יותר', 'ללא', 'בעיות', 'פתרון', 'העמקה', 'במהלך', 'the', 'and']);
+// All the forms a word might take: "ובשברים" → שברים, שבר, בשבר...
+function forms(w) {
+  const out = new Set();
+  const cores = [w];
+  if (/^[והבלמשכ]/.test(w) && w.length - 1 >= 3) cores.push(w.slice(1));
+  if (/^[והבלמשכ]{2}/.test(w) && w.length - 2 >= 3) cores.push(w.slice(2));
+  for (const c of cores) {
+    out.add(c);
+    if (c.length >= 5 && /(ים|ות)$/.test(c)) out.add(c.slice(0, -2));
+    if (c.length >= 4 && /[התי]$/.test(c)) out.add(c.slice(0, -1));
+  }
+  return out;
+}
+function toks(s) {
+  const out = [];
+  for (const w of (s || '').toLowerCase().split(/[^a-zא-ת0-9]+/)) {
+    if (w.length < 3 || /^\d+$/.test(w) || STOP.has(w)) continue;
+    const f = forms(w);
+    if (!out.some(o => [...o].some(x => f.has(x)))) out.push(f);
+  }
+  return out;
+}
+const same = (a, b) => [...a].some(x => b.has(x));
+function attach(items, resources, key) {
+  const tk = items.map(it => ({ title: toks(it.text), detail: toks(it.detail), group: toks(it.group) }));
+  // A word found in many topics ("שברים") says less than a rare one ("חילוק").
+  const spread = w => tk.filter(t => [...t.title, ...t.detail].some(x => same(x, w))).length || 1;
+  const left = [];
+  for (const r of resources) {
+    const rt = toks(r.label);
+    let best = -1, score = 0;
+    tk.forEach((t, i) => {
+      let s = 0;
+      for (const w of rt) {
+        const k = 1 / Math.sqrt(spread(w));
+        if (t.title.some(x => same(x, w))) s += 2 * k;
+        else if (t.detail.some(x => same(x, w))) s += 1.4 * k;
+        else if (t.group.some(x => same(x, w))) s += 0.5;
+      }
+      if (s > score + 1e-9) { score = s; best = i; }
+    });
+    if (best >= 0 && score >= 1.4) (items[best][key] ||= []).push(r);
+    else left.push(r);
+  }
+  return left;
+}
+
+// ---------- links ----------
+function findLinks(lines, fileLinks) {
+  const found = [];
+  lines.forEach((line, i) => {
+    const urls = line.match(URL_RE);
+    if (!urls) return;
+    let label = clean(line.replace(URL_RE, ' ').replace(/[()]/g, ' '));
+    if (!label) {
+      for (let j = i - 1; j >= Math.max(0, i - 2); j--) {
+        const p = lines[j].trim();
+        if (!p) continue;
+        if (!/https?:\/\//.test(p) && p.length <= 80) label = clean(p);
+        break;
+      }
+    }
+    label = label.replace(/^רצ["״]?ב\s*/, '').replace(/^קישור(?:ים)?\s+(?:ל|ב)?/, '').replace(/^ל(?=דפי)/, '');
+    if (/^(?:הורים|שלום)/.test(label)) label = '';
+    for (const u of urls) found.push({ url: u, label: urls.length === 1 ? label : '' });
+  });
+  const byUrl = new Map();
+  for (let l of [...found, ...fileLinks]) {
+    if (/^https?:/.test(l.label || '')) l = { ...l, label: '' };
+    const prev = byUrl.get(l.url);
+    if (!prev) byUrl.set(l.url, { url: l.url, label: clean(l.label || '') });
+    else if (!prev.label && l.label) prev.label = clean(l.label);
+  }
+  return [...byUrl.values()];
+}
+
+// ---------- pages, words, exercises ----------
+const PAGE_WORD = `(?:עמ['׳"]?|עמודים|עמוד|דפים)`;
+function findBookRanges(lines) {
+  const out = [];
+  let head = '';
+  for (const line of lines) {
+    if (/(?:תרגול\s+)?בספר|בחוברת/.test(line) && /:\s*$/.test(line.trim())) head = clean(line.replace(/^\s*(?:[•*\-]\s*)?(?:תרגול\s+)?(?:ב)?(?:ספר|חוברת)\s*/, ''));
+    for (const m of line.matchAll(new RegExp(`([^\\n.:]{3,70}?)\\s*[:]?\\s*${PAGE_WORD}\\s*(\\d{1,3})\\s*(?:-|–|—|עד(?:\\s*${PAGE_WORD})?)\\s*(\\d{1,3})`, 'g'))) {
+      const a = +m[2], b = +m[3];
+      if (b < a || b - a > 300) continue;
+      const label = clean(m[1].replace(/^\s*(?:[•*\-]\s*)?(?:תרגול\s+)?בספר\s*/, '').replace(/^תרגול\s+/, ''));
+      out.push({ label, from: a, to: b, head });
+    }
+  }
+  return out;
+}
+function findPageList(t) {
+  const m = t.match(new RegExp(`${PAGE_WORD}([^\\d\\n]{0,30})[:\\s]*\\n?\\s*((?:\\d{1,3}\\s*[,،]\\s*){2,}\\d{1,3})`));
+  if (!m) return null;
+  const list = [...new Set(m[2].split(/[,،]/).map(x => +x.trim()).filter(n => n > 0))];
+  const where = /חוברת/.test(m[1]) ? 'בחוברת' : /ספר/.test(m[1]) ? 'בספר' : '';
+  return { label: where, list, review: /חזרה|לחזור/.test(m[0] + t.slice(0, 400)) };
+}
+function findWords(lines) {
+  const words = [];
+  for (const l of lines) {
+    const t = l.replace(BULLET, '').trim();
+    let m = t.match(/^([a-z][a-z' ]{0,28}[a-z])\s*[-–—:=]\s*([א-ת][^a-z]{0,40})$/i);
+    if (m) { words.push([m[1].trim(), clean(m[2])]); continue; }
+    m = t.match(/^([א-ת][^a-z]{0,40}?)\s*[-–—:=]\s*([a-z][a-z' ]{0,28}[a-z])$/i);
+    if (m) words.push([m[2].trim(), clean(m[1])]);
+  }
+  return words.length >= 4 ? words : null;
+}
+
+// ---------- main ----------
+/**
+ * @param text   everything the teacher sent, joined (message + text of files)
+ * @param opts   { today, extraSubjects, links: links found inside files [{url,label}] }
+ */
+export function analyze(text, { today, extraSubjects = [], links: fileLinks = [] } = {}) {
+  if (!text || text.trim().length < 3) return fileLinks.length ? { links: fileLinks } : null;
+  const t = text.replace(/[‎‏‪-‮⁦-⁩]/g, '').replace(/ /g, ' ');
+  const lines = t.split(/\r?\n/);
   const out = {};
 
-  if (/מבחן|בוחן|מבדק/.test(t)) out.type = 'test';
+  if (/מבחן|בוחן|מבדק|משימת(?:\s+ה)?\s*הצלחה/.test(t)) out.type = 'test';
   else if (/מצגת|פרזנטציה|להציג|הצגה בכיתה/.test(t)) out.type = 'presentation';
   else if (/עבודה|פרויקט|פרוייקט|להגיש|הגשה/.test(t)) out.type = 'project';
   else if (/לקרוא|קריאה|קריאת/.test(t)) out.type = 'reading';
 
-  out.subject = findSubject(t, extraSubjects) || (extraSubjects.find(x => x && t.includes(x)));
-  if (!out.subject) delete out.subject;
+  const subj = findSubject(t, extraSubjects) || extraSubjects.find(x => x && t.includes(x));
+  if (subj) out.subject = subj;
+  Object.assign(out, findDate(t, today));
 
-  // Dates: 24.12, 24/12, 24.12.26, 24/12/2026 — take the first that is today or later.
-  const [ty, tm] = today.split('-').map(Number);
-  for (const m of t.matchAll(/(?<!\d)(\d{1,2})[./](\d{1,2})(?:[./](\d{2,4}))?(?!\d)/g)) {
-    const d = +m[1], mo = +m[2];
-    if (d < 1 || d > 31 || mo < 1 || mo > 12) continue;
-    let y = m[3] ? (+m[3] < 100 ? 2000 + +m[3] : +m[3]) : ty;
-    if (!m[3] && mo < tm - 1) y = ty + 1; // e.g. "5.1" written in December means next year
-    const s = `${y}-${pad(mo)}-${pad(d)}`;
-    if (s >= today) { out.date = s; break; }
-  }
-  if (!out.date) {
-    if (/מחרתיים/.test(t)) out.date = addDays(today, 2);
-    else if (/(?<![\u05d0-\u05ea])מחר(?![\u05d0-\u05ea])/.test(t)) out.date = addDays(today, 1);
-    else {
-      const m = t.match(/(?:ביום|יום)\s+(ראשון|שני|שלישי|רביעי|חמישי|שישי)/);
-      if (m) {
-        const want = DAY_WORDS.indexOf(m[1]);
-        let n = (want - weekday(today) + 7) % 7 || 7;
-        out.date = addDays(today, n);
-      }
+  // What to study
+  const blocks = sections(lines);
+  const prep = blocks.find(b => PREP_HEAD.test(b.head) && b.items.length >= 2);
+  const topicBlocks = blocks.filter(b => b !== prep && (b.hk === 'plain' || b.hk === 'num') && !PREP_HEAD.test(b.head));
+  let items = [];
+  if (topicBlocks.length >= 2) {
+    // A detailed list of topics under headings: one session per topic, the advice becomes tips.
+    for (const b of blocks) {
+      if (b === prep || PREP_HEAD.test(b.head)) continue;
+      for (const x of b.items) items.push({ ...splitItem(x), group: b.hk === 'none' ? '' : b.head });
     }
+    if (prep) out.tips = prep.items.map(short);
+  } else if (prep) {
+    items = prep.items.map(x => ({ text: short(x) }));
+  } else {
+    const all = blocks.flatMap(b => b.items).filter(x => !/^[a-z ,'.-]+$/i.test(x));
+    if (all.length >= 2) items = all.slice(0, 12).map(x => splitItem(x));
   }
+  items = items.filter(it => it.text && it.text.length > 2);
 
-  const topics = extractTopics(t);
-  if (topics) out.topics = topics.items.map(text => ({ text }));
+  const words = findWords(lines);
+  if (words) out.words = words;
 
-  // Pages: "עמ' 40-55", "עמודים 40 עד 55", "דפים 12–14", "עמוד 7"
-  const pages = [];
-  for (const m of t.matchAll(/(?:עמ['׳"]?|עמודים|עמוד|דפים|דף)\s*:?\s*(\d{1,3})\s*(?:-|–|—|עד|ל-?)\s*(\d{1,3})/g)) {
-    const a = +m[1], b = +m[2];
-    if (b >= a && b - a < 300) pages.push({ label: '', from: String(a), to: String(b) });
+  const ranges = findBookRanges(lines);
+  const list = findPageList(t);
+  const links = findLinks(lines, fileLinks);
+
+  if (items.length) {
+    // Book pages and links go with the topic they're about; the rest stay on the event.
+    if (ranges.length) out.book = ranges;
+    out.links = attach(items, links.filter(l => l.label), 'links').concat(links.filter(l => !l.label));
+    out.items = items;
+  } else {
+    if (list) out.pages = [list];
+    else if (ranges.length) out.pages = ranges.map(r => ({ label: r.label.length <= 30 ? r.label : '', from: String(r.from), to: String(r.to) }));
+    else if (!words) {
+      const m = t.match(/(?:עמ['׳"]?|עמוד)\s*(\d{1,3})(?!\s*\d)/);
+      if (m) out.pages = [{ label: '', from: m[1], to: m[1] }];
+    }
+    if (out.links = links, !links.length) delete out.links;
+    const ex = t.match(/תרגילים\s*(\d{1,3})\s*(?:-|–|עד)\s*(\d{1,3})/);
+    const ex2 = t.match(/(\d{1,3})\s*תרגילים/);
+    if (ex && +ex[2] >= +ex[1]) out.exercises = [{ label: '', count: String(+ex[2] - +ex[1] + 1) }];
+    else if (ex2) out.exercises = [{ label: '', count: ex2[1] }];
   }
-  if (!pages.length && !topics) {
-    const m = t.match(/(?:עמ['׳"]?|עמוד)\s*(\d{1,3})(?!\s*\d)/);
-    if (m) pages.push({ label: '', from: m[1], to: m[1] });
-  }
+  if (out.links && !out.links.length) delete out.links;
+
   const book = t.match(/(?:ה?ספר|את)\s*["״“”']([^"״“”'\n]{2,40})["״“”']/);
   if (out.type === 'reading' && book) {
-    if (pages.length) pages[0].label = book[1].trim();
-    else pages.push({ label: book[1].trim(), from: '', to: '' });
+    out.pages ||= [{ label: '', from: '', to: '' }];
+    out.pages[0].label = book[1].trim();
   }
-  if (pages.length) out.pages = pages;
-
-  // Exercises: "תרגילים 1-12", "12 תרגילים"
-  const ex = t.match(/תרגילים\s*(\d{1,3})\s*(?:-|–|עד)\s*(\d{1,3})/);
-  const ex2 = t.match(/(\d{1,3})\s*תרגילים/);
-  if (ex && +ex[2] >= +ex[1]) out.exercises = [{ label: '', count: String(+ex[2] - +ex[1] + 1) }];
-  else if (ex2) out.exercises = [{ label: '', count: ex2[1] }];
-
-  // Links
-  const links = [...t.matchAll(/https?:\/\/[^\s<>"')]+/g)].map(m => ({ url: m[0], label: '' }));
-  if (links.length) out.links = links;
-
   return Object.keys(out).length ? out : null;
 }

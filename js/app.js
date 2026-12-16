@@ -1,10 +1,11 @@
 import * as D from './dates.js';
 import { hebDate, hebDay, holidaysOn } from './holidays.js';
-import { schedule, makeUnits, dayOffWarnings, DAILY_CAP } from './planner.js';
+import { schedule, makeUnits, buildUnits, dayOffWarnings, DAILY_CAP } from './planner.js';
 import { load, save, reset, uid, newFamilyCode, putFile, getFile, delFile, shrinkImage } from './store.js';
 import { icon, LOGO, MASCOT } from './icons.js';
-import { parseMessage } from './parse.js';
-const APP_VERSION = '0.4.0';
+import { analyze } from './parse.js';
+import { extractFile } from './extract.js';
+const APP_VERSION = '0.5.0';
 import { APP_NAME, TYPES, SUBJECTS, extraColor, THEMES, GRADES, CHEERS, DONE_CHEERS, pick } from './content.js';
 
 const S = load();
@@ -111,7 +112,7 @@ function afterRender() {
 const cheerLine = () => `<p class="cheer">${icon('sparkle')}<span>${esc(cheer)}</span></p>`;
 const chip = (act, k, v, label, on, extra = '') => `<button type="button" class="chip" data-act="${act}" data-k="${k}" data-v="${esc(v)}" aria-pressed="${!!on}" ${extra}>${label}</button>`;
 
-function taskRow(t, showEvent = true) {
+function taskRow(t, showEvent = true, full = false) {
   const ev = S.events[t.eventId];
   const k = kid();
   const col = ev ? subjectColor(k, ev.subject) : '#888';
@@ -119,6 +120,9 @@ function taskRow(t, showEvent = true) {
     <input type="checkbox" data-act="toggle" data-id="${esc(t.id)}" ${t.done ? 'checked' : ''} ${isParent() ? 'disabled' : ''}>
     <span class="box">${icon('check')}</span>
     <span class="t-body"><span class="t-text">${esc(t.text)}</span>
+    ${full && t.group ? `<small class="u-group">${esc(t.group)}</small>` : ''}
+    ${full && t.detail ? `<small class="u-detail">${esc(t.detail)}</small>` : ''}
+    ${t.links?.length ? `<span class="res">${t.links.map(l => `<a href="${linkHref(l.url)}" target="_blank" rel="noopener">${icon('link')}${esc(linkName(l))}</a>`).join('')}</span>` : ''}
     ${showEvent && ev ? `<span class="t-ev"><i style="background:${col}"></i>${esc(ev.title)} · ${D.relDays(ev.date)}</span>` : ''}</span>
   </label>`;
 }
@@ -197,7 +201,7 @@ function home() {
   const evs = kidEvents(k);
   const upcoming = evs.filter(e => e.date >= t0);
   const past = evs.filter(e => e.date < t0).reverse();
-  const todays = kidTasks(k).filter(t => t.date === t0).sort((a, b) => a.seq - b.seq);
+  const todays = kidTasks(k).filter(t => t.date === t0).sort((a, b) => (a.ord ?? 0) - (b.ord ?? 0));
   const miss = missed(k);
   const st = streak(k);
   const doneToday = todays.filter(t => t.done).length;
@@ -302,152 +306,201 @@ function daySheet(d) {
 }
 
 // ---------- event form ----------
-const newEvent = date => ({ type: 'test', subject: 'מתמטיקה', title: '', date: date || D.addDays(D.today(), 7), pages: [{ label: '', from: '', to: '' }], exercises: [], effort: 'M', hours: '', links: [], files: [], notes: '', message: '', topics: [] });
+const newEvent = date => ({ type: 'test', subject: '', title: '', date: date || '', pages: [], exercises: [], effort: 'M', hours: '', links: [], files: [], notes: '', message: '', items: [], words: [], tips: [], book: [] });
+const sigOf = e => JSON.stringify([e.type, e.items, e.words, e.pages, e.exercises, e.topics, e.effort, e.hours]);
+const typeDateLabel = t => (t === 'test' ? 'תאריך המבחן' : t === 'reading' ? 'עד מתי לקרוא?' : t === 'presentation' ? 'מתי מציגים?' : 'תאריך ההגשה');
 
 function eventForm(p) {
-  const k = kid();
   if (!draft || draft._for !== (p.id || 'new')) {
     draft = p.id ? structuredClone(S.events[p.id]) : newEvent(p.date);
     draft._for = p.id || 'new';
+    // When editing, what's already chosen stays; new text only updates what to study.
+    draft._t = p.id ? { type: 1, subject: 1, date: 1 } : (p.date ? { date: 1 } : {});
   }
-  const e = draft;
-  const subs = subjects(k);
-  const pageRows = (e.pages || []).map((r, i) => `<div class="mrow">
-      <input data-f="pages.${i}.label" value="${esc(r.label)}" placeholder="${e.type === 'reading' ? 'שם הספר' : 'איזה ספר / נושא'}">
-      <label class="mini"><small>מעמוד</small><input data-f="pages.${i}.from" value="${esc(r.from)}" inputmode="numeric" class="num"></label>
-      <label class="mini"><small>עד עמוד</small><input data-f="pages.${i}.to" value="${esc(r.to)}" inputmode="numeric" class="num"></label>
-      <button type="button" class="icon-btn" data-act="frm-del" data-k="pages" data-v="${i}" aria-label="מחיקה">${icon('x')}</button></div>`).join('');
-  const exRows = (e.exercises || []).map((r, i) => `<div class="mrow">
-      <input data-f="exercises.${i}.label" value="${esc(r.label)}" placeholder="איפה? למשל: חוברת עמ׳ 20">
-      <label class="mini"><small>כמה תרגילים</small><input data-f="exercises.${i}.count" value="${esc(r.count)}" inputmode="numeric" class="num"></label>
-      <button type="button" class="icon-btn" data-act="frm-del" data-k="exercises" data-v="${i}" aria-label="מחיקה">${icon('x')}</button></div>`).join('');
-  const linkRows = (e.links || []).map((r, i) => `<div class="mrow">
-      <input data-f="links.${i}.url" value="${esc(r.url)}" inputmode="url" dir="ltr" placeholder="https://...">
-      <input data-f="links.${i}.label" value="${esc(r.label)}" placeholder="מה זה? (לא חובה)">
-      <button type="button" class="icon-btn" data-act="frm-del" data-k="links" data-v="${i}" aria-label="מחיקה">${icon('x')}</button></div>`).join('');
-  const fileItems = (e.files || []).map((f, i) => `<div class="file">
-      ${f.mime.startsWith('image/') ? `<img data-file="${esc(f.id)}" alt="">` : `<span class="fi">${icon('file')}</span>`}
-      <span>${esc(f.name)}</span>
-      <button type="button" class="icon-btn" data-act="frm-del" data-k="files" data-v="${i}" aria-label="מחיקה">${icon('x')}</button></div>`).join('');
-  const isChunk = e.type === 'project' || e.type === 'presentation';
   return `<header class="top slim"><div class="top-row">
       <button class="icon-btn" data-act="back" aria-label="חזרה">${icon('back')}</button>
       <h1>${p.id ? 'עריכת אירוע' : 'אירוע חדש'}</h1><span></span></div></header>
     <form class="wrap form" id="ev-form" onsubmit="return false">
       <section class="drop" id="drop">
         <h2>${icon('clip')} מה המורה שלחה?</h2>
-        <p class="sub">מדביקים כאן את ההודעה מהוואטסאפ או מ-Webtop, צילום מסך, או מעלים קובץ.</p>
-        <textarea id="f-msg" data-f="message" rows="4" placeholder="לחיצה ארוכה כאן ← הדבק">${esc(e.message || '')}</textarea>
+        <p class="sub">מדביקים את ההודעה מהוואטסאפ או מ-Webtop, או מצרפים את הקובץ (PDF, וורד, צילום). אני אקרא ואבנה מזה את המשימות.</p>
+        <textarea id="f-msg" data-f="message" rows="4" placeholder="לחיצה ארוכה כאן ← הדבק">${esc(draft.message || '')}</textarea>
         <div class="drop-btns">
           <button type="button" class="btn ghost" data-act="paste">${icon('file')} הדבקה</button>
           <label class="btn ghost file-pick">${icon('camera')} צילום או קובץ<input type="file" id="f-files" accept="image/*,application/pdf,.doc,.docx" multiple hidden></label>
         </div>
-        ${fileItems ? `<div class="files">${fileItems}</div>` : ''}
-        <div id="suggest">${suggestHTML()}</div>
+        <div id="f-filelist">${fileListHTML()}</div>
       </section>
-      <h2 class="form-h">פרטי האירוע</h2>
-      <div class="fld"><span>מה זה?</span><div class="chips">${Object.entries(TYPES).map(([t, x]) => chip('fpick', 'type', t, `${icon(x.icon)}${x.label}`, e.type === t)).join('')}</div></div>
-      <div class="fld"><span>מקצוע</span><div class="chips">${subs.map(([s, c]) => chip('fpick', 'subject', s, `<i class="sw" style="background:${c}"></i>${esc(s)}`, e.subject === s)).join('')}
-        <button type="button" class="chip add" data-act="add-subject">${icon('plus')} מקצוע</button></div></div>
-      <label class="fld"><span>כותרת</span><input data-f="title" value="${esc(e.title)}" maxlength="60" placeholder="${esc(autoTitle(e))}"></label>
-      <label class="fld"><span>${e.type === 'test' ? 'תאריך המבחן' : e.type === 'reading' ? 'עד מתי לקרוא?' : e.type === 'presentation' ? 'מתי מציגים?' : 'תאריך ההגשה'}</span><input type="date" data-f="date" value="${esc(e.date)}" min="${D.today()}"></label>
-      ${e.type === 'test' ? `<fieldset class="fld"><legend>נושאים ומשימות</legend>
-        <small class="hint">כל משימה הופכת לרבע שעה של לימוד.</small>
-        ${(e.topics || []).map((r, i) => `<div class="mrow trow">
-          <textarea data-f="topics.${i}.text" rows="2" placeholder="למשל: לתרגל כתיבת משפטים באנגלית">${esc(r.text)}</textarea>
-          <button type="button" class="icon-btn" data-act="frm-del" data-k="topics" data-v="${i}" aria-label="מחיקה">${icon('x')}</button></div>`).join('')}
-        <button type="button" class="btn link" data-act="frm-add" data-k="topics">${icon('plus')} הוסף משימה</button></fieldset>` : ''}
-      ${e.type === 'test' || e.type === 'reading' ? `<fieldset class="fld"><legend>${e.type === 'reading' ? 'איזה ספר ואילו עמודים?' : 'עמודים ללמוד'}</legend>${pageRows}
-        <button type="button" class="btn link" data-act="frm-add" data-k="pages">${icon('plus')} ${e.type === 'reading' ? 'עוד ספר' : 'עוד עמודים'}</button></fieldset>` : ''}
-      ${e.type === 'test' ? `<fieldset class="fld"><legend>תרגילים לפתור</legend>${exRows}
-        <button type="button" class="btn link" data-act="frm-add" data-k="exercises">${icon('plus')} הוסף תרגילים</button></fieldset>` : ''}
-      ${isChunk ? `<div class="fld"><span>כמה זמן לדעתך ${e.type === 'presentation' ? 'תיקח ההכנה' : 'תיקח העבודה'}?</span>
-        <div class="chips">${chip('fpick', 'effort', 'S', 'קצרה · שעה', e.effort === 'S')}${chip('fpick', 'effort', 'M', 'בינונית · שעתיים', e.effort === 'M')}${chip('fpick', 'effort', 'L', 'גדולה · 4 שעות', e.effort === 'L')}${chip('fpick', 'effort', 'C', 'אחר', e.effort === 'C')}</div>
-        ${e.effort === 'C' ? `<label class="inline"><input data-f="hours" value="${esc(e.hours)}" inputmode="decimal" class="num"> שעות בסך הכל</label>` : ''}
-        <small class="hint">אפשר לשנות את זה גם אחר כך, והתכנית תתעדכן.</small></div>` : ''}
-      <fieldset class="fld"><legend>קישורים</legend>${linkRows}
-        <button type="button" class="btn link" data-act="frm-add" data-k="links">${icon('link')} הוסף קישור</button></fieldset>
-      <label class="fld"><span>הערות</span><textarea data-f="notes" rows="3" placeholder="מה המורה אמרה, מה חשוב לזכור...">${esc(e.notes)}</textarea></label>
-      <button class="btn big" data-act="ev-save">${p.id ? 'שמירה' : 'שמור אירוע'}</button>
+      <div id="ev-details">${detailsHTML()}</div>
     </form>`;
+}
+
+function fileListHTML() {
+  const items = (draft.files || []).map((f, i) => `<div class="file">
+      ${f.mime.startsWith('image/') ? `<img data-file="${esc(f.id)}" alt="">` : `<span class="fi">${icon('file')}</span>`}
+      <span>${esc(f.name)}</span>${f.reading ? `<small class="reading">קורא…</small>` : ''}
+      <button type="button" class="icon-btn" data-act="frm-del-file" data-v="${i}" aria-label="מחיקה">${icon('x')}</button></div>`).join('');
+  return items ? `<div class="files">${items}</div>` : '';
+}
+
+function detailsHTML() {
+  const k = kid();
+  const e = draft;
+  const subs = subjects(k);
+  const isChunk = e.type === 'project' || e.type === 'presentation';
+  const hasInput = !!((e.message || '').trim() || e.files?.length);
+  const found = e.found;
+  const units = buildUnits(e, k?.grade);
+  const extras = [
+    e.links?.length && `${e.links.length === 1 ? 'קישור אחד' : `${e.links.length} קישורים`}`,
+    e.tips?.length && `${e.tips.length} טיפים מהמורה`,
+    e.book?.length && `תרגול נוסף בספר`,
+  ].filter(Boolean);
+  const nLinks = units.reduce((s, u) => s + (u.links?.length || 0), 0);
+  const understood = found && [found.type && TYPES[found.type].label, found.subject, found.date && `${D.DAYS[D.weekday(found.date)]} ${D.fmtShort(found.date)}`].filter(Boolean);
+  return `
+    ${understood?.length ? `<div class="suggest">${MASCOT('m-sug')}<p><b>הבנתי:</b> ${understood.map(esc).join(' · ')}${nLinks ? ` · ${nLinks} קישורים שייכתי למשימות` : ''}. כדאי לבדוק שהכל נכון.</p></div>` : ''}
+    ${e.pastDate && !e._t.date ? `<p class="warn">${icon('warn')}<span>התאריך בהודעה (${D.fmtShort(e.pastDate)}) כבר עבר. אולי זו הודעה ישנה? בחר${G('', 'י')} תאריך חדש למטה.</span></p>` : ''}
+    <h2 class="form-h">פרטי האירוע</h2>
+    <div class="fld"><span>מה זה?</span><div class="chips">${Object.entries(TYPES).map(([t, x]) => chip('fpick', 'type', t, `${icon(x.icon)}${x.label}`, e.type === t)).join('')}</div></div>
+    <div class="fld"><span>מקצוע</span><div class="chips">${subs.map(([s, c]) => chip('fpick', 'subject', s, `<i class="sw" style="background:${c}"></i>${esc(s)}`, e.subject === s)).join('')}
+      <button type="button" class="chip add" data-act="add-subject">${icon('plus')} מקצוע</button></div></div>
+    <label class="fld"><span>${typeDateLabel(e.type)}</span><input type="date" data-f="date" value="${esc(e.date)}" min="${D.today()}"></label>
+    <label class="fld"><span>כותרת</span><input data-f="title" value="${esc(e.title)}" maxlength="60" placeholder="${esc(autoTitle(e))}"></label>
+    ${e.type === 'reading' ? `<fieldset class="fld"><legend>איזה ספר ואילו עמודים?</legend><div class="mrow">
+        <input data-f="pages.0.label" value="${esc(e.pages?.[0]?.label || '')}" placeholder="שם הספר">
+        <label class="mini"><small>מעמוד</small><input data-f="pages.0.from" value="${esc(e.pages?.[0]?.from || '')}" inputmode="numeric" class="num"></label>
+        <label class="mini"><small>עד עמוד</small><input data-f="pages.0.to" value="${esc(e.pages?.[0]?.to || '')}" inputmode="numeric" class="num"></label></div></fieldset>` : ''}
+    ${isChunk ? `<div class="fld"><span>כמה זמן לדעתך ${e.type === 'presentation' ? 'תיקח ההכנה' : 'תיקח העבודה'}?</span>
+      <div class="chips">${chip('fpick', 'effort', 'S', 'קצרה · שעה', e.effort === 'S')}${chip('fpick', 'effort', 'M', 'בינונית · שעתיים', e.effort === 'M')}${chip('fpick', 'effort', 'L', 'גדולה · 4 שעות', e.effort === 'L')}${chip('fpick', 'effort', 'C', 'אחר', e.effort === 'C')}</div>
+      ${e.effort === 'C' ? `<label class="inline"><input data-f="hours" value="${esc(e.hours)}" inputmode="decimal" class="num"> שעות בסך הכל</label>` : ''}</div>` : ''}
+    ${e.type === 'test' ? `<section class="fld plan-preview"><span>מה ללמוד</span>
+      ${hasInput && (e.items?.length || e.words?.length || e.pages?.length || e.exercises?.length || e.topics?.length) ? `<ol class="units">${units.map(u => `<li>${unitBody(u)}</li>`).join('')}</ol>
+        <small class="hint">כל שורה היא רבע שעה. אחר כך יש גם יום חזרה. אחרי השמירה אפשר לשנות, למחוק ולהוסיף משימות.</small>` :
+        `<small class="hint">${hasInput ? 'לא מצאתי רשימת נושאים או עמודים, אז אחלק את הלימוד לשלושה רבעי שעה. אחרי השמירה אפשר לשנות ולהוסיף משימות.' : `כשתדביק${G('', 'י')} את ההודעה או תצרפ${G('', 'י')} קובץ, אבנה מזה את רשימת המשימות.`}</small>`}
+      </section>` : ''}
+    ${extras.length ? `<p class="hint extras">${icon('sparkle')} מצאתי גם: ${extras.join(' · ')}. הכל יופיע בדף האירוע.</p>` : ''}
+    <label class="fld"><span>הערות</span><textarea data-f="notes" rows="2" placeholder="משהו חשוב לזכור?">${esc(e.notes)}</textarea></label>
+    <button class="btn big" data-act="ev-save">${draft.id ? 'שמירה' : 'שמור אירוע'}</button>`;
+}
+
+const linkHref = u => esc(/^https?:/i.test(u) ? u : 'https://' + u);
+const linkName = l => l.label || (() => { try { return new URL(l.url).hostname.replace(/^www\./, ''); } catch { return 'קישור'; } })();
+function unitBody(u, withLinks = false) {
+  return `<span class="u-text">${esc(u.text)}</span>
+    ${u.group ? `<small class="u-group">${esc(u.group)}</small>` : ''}
+    ${withLinks && u.detail ? `<small class="u-detail">${esc(u.detail)}</small>` : ''}
+    ${u.links?.length ? (withLinks ? `<span class="res">${u.links.map(l => `<a href="${linkHref(l.url)}" target="_blank" rel="noopener">${icon('link')}${esc(linkName(l))}</a>`).join('')}</span>` : `<small class="u-links">${icon('link')} ${u.links.length === 1 ? 'קישור' : u.links.length + ' קישורים'}</small>`) : ''}`;
 }
 
 function autoTitle(e) {
   if (e.type === 'reading') { const b = e.pages?.[0]?.label; return b ? `לקרוא את ${b}` : 'קריאת ספר'; }
-  return `${TYPES[e.type].label} ב${e.subject}`;
+  return e.subject ? `${TYPES[e.type].label} ב${e.subject}` : TYPES[e.type].label;
 }
 
-let suggestion = null;
-function suggestHTML() {
+function analyzeDraft() {
   const k = kid();
-  const msg = draft?.message || '';
-  suggestion = parseMessage(msg, D.today(), k?.subjects || []);
-  if (!suggestion) return '';
-  const g = suggestion;
-  const parts = [
-    g.type && TYPES[g.type].label,
-    g.subject,
-    g.date && `${D.DAYS[D.weekday(g.date)]} ${D.fmtShort(g.date)}`,
-    g.pages && g.pages.filter(p => p.from).map(p => `עמ׳ <bdi dir="ltr">${p.from}${p.to !== p.from ? '–' + p.to : ''}</bdi>`).join(', '),
-    g.pages && g.pages[0]?.label && `"${esc(g.pages[0].label)}"`,
-    g.topics && `${g.topics.length} משימות הכנה`,
-    g.exercises && `${g.exercises[0].count} תרגילים`,
-    g.links && (g.links.length === 1 ? 'קישור' : `${g.links.length} קישורים`),
-  ].filter(Boolean);
-  return `<div class="suggest">${MASCOT('m-sug')}<div><p><b>מצאתי בהודעה:</b> ${parts.join(' · ')}</p>
-    <button type="button" class="btn small" data-act="apply-suggest">${icon('sparkle')} למלא בשבילי</button></div></div>`;
+  const text = [draft.message || '', ...(draft.files || []).map(f => f.text || '')].filter(x => x.trim()).join('\n\n');
+  const a = analyze(text, { today: D.today(), extraSubjects: k?.subjects || [], links: (draft.files || []).flatMap(f => f.links || []) }) || {};
+  draft.found = a;
+  const t = draft._t;
+  if (a.type && !t.type) draft.type = a.type;
+  if (a.subject && !t.subject) {
+    draft.subject = a.subject;
+    if (!subjects(k).some(s => s[0] === a.subject)) { (k.subjects ||= []).push(a.subject); save(); }
+  }
+  if (a.date && !t.date) draft.date = a.date;
+  draft.pastDate = a.pastDate || '';
+  for (const key of ['items', 'words', 'links', 'tips', 'book', 'exercises']) draft[key] = a[key] || [];
+  if (draft.type !== 'reading' || !t.pages) draft.pages = a.pages || [];
+  if (text) draft.topics = [];
+}
+
+function rerenderDetails() {
+  const d = $('#ev-details');
+  if (!d) return;
+  d.innerHTML = detailsHTML();
+  $('#f-filelist').innerHTML = fileListHTML();
+  afterRender();
 }
 
 async function addFiles(list) {
   collect();
+  const fresh = [];
   for (const f of list) {
     const id = uid();
     const isImg = (f.type || '').startsWith('image/');
     const blob = isImg ? await shrinkImage(f) : f;
     if (!isImg && blob.size > 15e6) { toast(`${f.name || 'הקובץ'} גדול מדי`); continue; }
     await putFile(id, blob);
-    draft.files.push({ id, name: f.name || (isImg ? 'צילום מסך' : 'קובץ'), mime: isImg ? 'image/jpeg' : f.type || 'application/octet-stream', size: blob.size });
+    const rec = { id, name: f.name || (isImg ? 'צילום מסך' : 'קובץ'), mime: isImg ? 'image/jpeg' : f.type || 'application/octet-stream', size: blob.size };
+    const readable = /pdf|wordprocessingml/.test(rec.mime) || /\.(pdf|docx)$/i.test(rec.name);
+    if (readable) rec.reading = true;
+    draft.files.push(rec);
+    fresh.push([rec, blob, readable]);
   }
-  rerenderForm();
-  toast(list.length === 1 ? 'הקובץ נוסף' : 'הקבצים נוספו');
+  rerenderDetails();
+  let read = 0, failed = 0, imgs = 0;
+  for (const [rec, blob, readable] of fresh) {
+    if (!readable) { if (rec.mime.startsWith('image/')) imgs++; continue; }
+    const res = await extractFile(blob, rec.name, rec.mime);
+    delete rec.reading;
+    if (res?.text?.trim() || res?.links?.length) { rec.text = res.text.slice(0, 40000); rec.links = res.links; read++; } else failed++;
+  }
+  if (read || failed) { analyzeDraft(); rerenderDetails(); }
+  if (read) toast(read === 1 ? 'קראתי את הקובץ!' : 'קראתי את הקבצים!');
+  else if (failed) toast('את הקובץ שמרתי, אבל לא הצלחתי לקרוא אותו');
+  else if (imgs && !(draft.message || '').trim()) toast('את התמונה שמרתי. כדי שאבין מה ללמוד, כדאי להדביק גם את הטקסט');
+  else toast(list.length === 1 ? 'הקובץ נוסף' : 'הקבצים נוספו');
 }
 
 function collect() {
   document.querySelectorAll('#ev-form [data-f]').forEach(el => {
     const path = el.dataset.f.split('.');
     let o = draft;
-    for (let i = 0; i < path.length - 1; i++) o = o[path[i]];
-    o[path.at(-1)] = el.value.trim();
+    for (let i = 0; i < path.length - 1; i++) o = o[path[i]] ||= (/^\d+$/.test(path[i + 1]) ? [] : {});
+    const v = el.value.trim();
+    if (path[0] === 'pages' && o[path.at(-1)] !== v) draft._t.pages = 1;
+    o[path.at(-1)] = v;
   });
 }
 
 // ---------- event page ----------
+let editPlan = false;
 const linkify = text => esc(text).replace(/https?:\/\/[^\s<>"']+/g, u => `<a href="${u}" target="_blank" rel="noopener" dir="ltr">${u}</a>`);
+function ensureUnits(e) {
+  if (!e.units) { e.units = buildUnits(e, S.kids[e.kidId]?.grade); e._sig = sigOf(e); }
+  return e.units;
+}
 function eventPage(p) {
   const e = S.events[p.id];
   if (!e) return `<div class="wrap"><p>האירוע לא נמצא.</p><button class="btn" data-act="tab" data-v="home">למסך הבית</button></div>`;
   const k = kid();
   const col = subjectColor(k, e.subject);
-  const tasks = kidTasks(k).filter(t => t.eventId === e.id).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.seq - b.seq));
+  const tasks = kidTasks(k).filter(t => t.eventId === e.id).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : (a.ord ?? 0) - (b.ord ?? 0)));
   const done = tasks.filter(t => t.done).length;
   const upcoming = e.date > D.today();
+  const canEdit = upcoming && !isParent();
+  const editing = canEdit && (editPlan || !e.planned);
   const byDate = {};
   tasks.forEach(t => (byDate[t.date] ||= []).push(t));
   const mats = [
-    ...(e.topics || []).map(r => `<li>${icon('check')}<span>${esc(r.text)}</span></li>`),
-    ...(e.pages || []).filter(r => r.from).map(r => `<li>${icon('reading')}<span>${r.label ? esc(r.label) + ' · ' : ''}עמ׳ <bdi dir="ltr">${esc(r.from)}${r.to && r.to !== r.from ? '–' + esc(r.to) : ''}</bdi></span></li>`),
+    ...(e.pages || []).filter(r => r.from || r.list).map(r => `<li>${icon('reading')}<span>${r.label && !r.list ? esc(r.label) + ' · ' : ''}עמ׳ <bdi dir="ltr">${r.list ? esc(r.list.join(', ')) : esc(r.from) + (r.to && r.to !== r.from ? '–' + esc(r.to) : '')}</bdi>${r.list && r.label ? ' ' + esc(r.label) : ''}</span></li>`),
     ...(e.exercises || []).filter(r => r.count).map(r => `<li>${icon('edit')}<span>${esc(r.count)} תרגילים${r.label ? ' · ' + esc(r.label) : ''}</span></li>`),
     ...(e.type === 'project' || e.type === 'presentation' ? [`<li>${icon('project')}<span>הערכת זמן: ${e.effort === 'C' ? esc(e.hours) + ' שעות' : { S: 'שעה', M: 'שעתיים', L: '4 שעות' }[e.effort]}</span></li>`] : []),
-    ...(e.links || []).filter(l => l.url).map(l => `<li>${icon('link')}<a href="${esc(/^https?:/i.test(l.url) ? l.url : 'https://' + l.url)}" target="_blank" rel="noopener">${esc(l.label || l.url)}</a></li>`),
+    ...(e.links || []).filter(l => l.url).map(l => `<li>${icon('link')}<a href="${linkHref(l.url)}" target="_blank" rel="noopener">${esc(linkName(l))}</a></li>`),
   ].join('');
   const files = (e.files || []).map(f => `<button class="file" data-act="open-file" data-id="${esc(f.id)}" data-mime="${esc(f.mime)}">
       ${f.mime.startsWith('image/') ? `<img data-file="${esc(f.id)}" alt="">` : `<span class="fi">${icon('file')}</span>`}<span>${esc(f.name)}</span></button>`).join('');
+  const bookGroups = {};
+  (e.book || []).forEach(b => (bookGroups[b.head || ''] ||= []).push(b));
   const planText = {
-    test: `אחלק את החומר לרבעי שעה על פני הימים שנשארו, ואשאיר את היום שלפני המבחן לחזרה.`,
+    test: `אחלק את המשימות על פני הימים שנשארו, ואשאיר את היום שלפני המבחן לחזרה.`,
     project: `אחלק את העבודה לרבעי שעה. אם יש מבחן קרוב יותר, הוא יקבל עדיפות. היום האחרון יוקדש לבדיקה שהכל מוכן.`,
     reading: `אחלק את העמודים למנות קטנות, כך שתסיים${G('', 'י')} בזמן בלי לחץ.`,
     presentation: `אחלק את ההכנה לרבעי שעה, ואשאיר את היום שלפני לחזרה מול מישהו בבית.`,
   }[e.type];
+  const units = e.planned ? [] : makeUnits(e, k.grade).filter(u => u.kind === 'work');
   return `<header class="top ev-top" style="--s:${col}"><div class="top-row">
       <button class="icon-btn" data-act="back" aria-label="חזרה">${icon('back')}</button>
       <span class="ev-type">${icon(TYPES[e.type].icon)} ${TYPES[e.type].label} · ${esc(e.subject)}</span>
@@ -456,23 +509,42 @@ function eventPage(p) {
       <p class="ev-when"><b>${D.relDays(e.date)}</b> · ${D.fmtLong(e.date)} · ${hebDate(e.date)}</p>
     </header>
     <div class="wrap">
-      ${e.message || mats || files ? `<section class="card"><h2>חומרי לימוד</h2>
-        ${e.message ? `<details class="msg-d" ${e.message.length < 220 ? 'open' : ''}><summary>${icon('clip')} ההודעה מהמורה</summary><blockquote class="msg">${linkify(e.message)}</blockquote></details>` : ''}
-        ${files ? `<div class="files">${files}</div>` : ''}
-        ${mats ? `<ul class="mats">${mats}</ul>` : ''}</section>` : ''}
-      ${e.notes ? `<section class="card"><h2>הערות</h2><p class="notes">${esc(e.notes)}</p></section>` : ''}
       <section class="card plan">
-        <h2>תכנית לימוד</h2>
+        <div class="plan-head"><h2>תכנית לימוד</h2>
+          ${canEdit && e.planned ? `<button class="btn small ${editPlan ? '' : 'ghost'}" data-act="edit-plan">${editPlan ? `${icon('check')} סיימתי` : `${icon('edit')} עריכה`}</button>` : ''}</div>
         ${!e.planned ? (upcoming ? (isParent() ? `<p class="rest">עוד לא נבנתה תכנית.</p>` : `<p>${planText}</p>
+          ${units.length ? `<p class="sub">אלה המשימות. כל אחת היא רבע שעה, ואפשר לשנות, למחוק ולהוסיף:</p><ol class="units edit">${units.map(u => unitRow(u, e, true)).join('')}</ol>
+          <button class="btn link" data-act="unit-add" data-id="${esc(e.id)}">${icon('plus')} הוספת משימה</button>` : ''}
           <button class="btn big wide" data-act="build" data-id="${esc(e.id)}">${icon('sparkle')} בנה לי תכנית לימוד</button>`) : `<p class="rest">האירוע כבר עבר.</p>`) : `
           <div class="plan-sum"><span class="bar big"><i style="width:${tasks.length ? Math.round((done / tasks.length) * 100) : 0}%"></i></span>
           <p><b>${done}</b> מתוך <b>${tasks.length}</b> רבעי שעה הושלמו</p></div>
           ${(e.warnings || []).map(w => `<p class="warn">${icon('warn')}<span>${esc(w)}</span></p>`).join('')}
-          ${Object.entries(byDate).map(([d, list]) => `<div class="pday ${d === D.today() ? 'is-today' : ''} ${d < D.today() ? 'is-past' : ''}"><h3>${Math.abs(D.diffDays(D.today(), d)) <= 1 ? D.relDays(d) + ' · ' : ''}יום ${D.DAYS[D.weekday(d)]} ${D.fmtShort(d)}</h3>${list.map(t => taskRow(t, false)).join('')}</div>`).join('')}
-          ${upcoming && !isParent() ? `<button class="btn ghost wide" data-act="build" data-id="${esc(e.id)}">סדר לי את התכנית מחדש</button>` : ''}`}
+          ${Object.entries(byDate).map(([d, list]) => `<div class="pday ${d === D.today() ? 'is-today' : ''} ${d < D.today() ? 'is-past' : ''}"><h3>${Math.abs(D.diffDays(D.today(), d)) <= 1 ? D.relDays(d) + ' · ' : ''}יום ${D.DAYS[D.weekday(d)]} ${D.fmtShort(d)}</h3>${list.map(t => editing && !t.done && t.kind === 'work' ? unitRow(t, e, false) : taskRow(t, false, true)).join('')}</div>`).join('')}
+          ${editing ? `<button class="btn link" data-act="unit-add" data-id="${esc(e.id)}">${icon('plus')} הוספת משימה</button>` : ''}
+          ${canEdit && !editing ? `<button class="btn ghost wide" data-act="build" data-id="${esc(e.id)}">סדר לי את התכנית מחדש</button>` : ''}`}
       </section>
+      ${e.tips?.length ? `<section class="card tips"><h2>${icon('sparkle')} טיפים מהמורה</h2><ul>${e.tips.map(t => `<li>${esc(t)}</li>`).join('')}</ul></section>` : ''}
+      ${e.message || mats || files ? `<section class="card"><h2>חומרי לימוד</h2>
+        ${mats ? `<ul class="mats">${mats}</ul>` : ''}
+        ${files ? `<div class="files">${files}</div>` : ''}
+        ${e.message ? `<details class="msg-d" ${e.message.length < 220 ? 'open' : ''}><summary>${icon('clip')} ההודעה מהמורה</summary><blockquote class="msg">${linkify(e.message)}</blockquote></details>` : ''}
+      </section>` : ''}
+      ${Object.keys(bookGroups).length ? `<section class="card"><details class="book-d"><summary><h2>${icon('reading')} תרגול נוסף בספר</h2></summary>
+        <p class="sub">למי שרוצה להתאמן עוד. זה לא חלק מהתכנית.</p>
+        ${Object.entries(bookGroups).map(([h, list]) => `${h ? `<h3>${esc(h)}</h3>` : ''}<ul class="book">${list.map(b => `<li><span>${esc(b.label)}</span><bdi dir="ltr">${b.from}–${b.to}</bdi></li>`).join('')}</ul>`).join('')}
+      </details></section>` : ''}
+      ${e.notes ? `<section class="card"><h2>הערות</h2><p class="notes">${esc(e.notes)}</p></section>` : ''}
       ${isParent() ? '' : `<button class="btn link danger wide" data-act="del-ev" data-id="${esc(e.id)}">${icon('trash')} מחיקת האירוע</button>`}
     </div>`;
+}
+
+// One editable session: rename / delete.
+function unitRow(u, e, li) {
+  const key = esc(String(u.seq ?? u.key));
+  const body = `<span class="t-body">${unitBody(u)}</span>
+    <span class="u-acts"><button type="button" class="icon-btn" data-act="unit-edit" data-id="${esc(e.id)}" data-k="${key}" aria-label="שינוי">${icon('edit')}</button>
+    <button type="button" class="icon-btn" data-act="unit-del" data-id="${esc(e.id)}" data-k="${key}" aria-label="מחיקה">${icon('trash')}</button></span>`;
+  return li ? `<li class="urow">${body}</li>` : `<div class="task urow">${body}</div>`;
 }
 
 // ---------- settings ----------
@@ -636,7 +708,7 @@ const actions = {
   'add-user': () => { S.me = null; save(); draft = null; go('welcome', {}, true); },
   wipe: () => confirmSheet('למחוק הכל?', '<p>כל האירועים, התכניות והמשתמשים במכשיר הזה יימחקו.</p>', 'כן, למחוק', () => { reset(); location.reload(); }, true),
   kid: el => { viewKid = el.dataset.v; render(); },
-  'open-ev': el => { closeSheet(); go('eventPage', { id: el.dataset.id }); },
+  'open-ev': el => { closeSheet(); editPlan = false; go('eventPage', { id: el.dataset.id }); },
   'edit-ev': el => { draft = null; go('eventForm', { id: el.dataset.id }); },
   'add-on': el => { closeSheet(); draft = null; go('eventForm', { date: el.dataset.d }); },
   month: el => { view.p = { m: el.dataset.v }; try { history.replaceState(view, ''); } catch { } render(); },
@@ -649,23 +721,16 @@ const actions = {
     collect();
     const { k, v } = el.dataset;
     draft[k] = v;
-    if (k === 'type' && (v === 'test' || v === 'reading') && !draft.pages?.length) draft.pages = [{ label: '', from: '', to: '' }];
-    rerenderForm();
+    draft._t[k] = 1;
+    if (k === 'type' && v === 'reading' && !draft.pages?.length) draft.pages = [{ label: '', from: '', to: '' }];
+    rerenderDetails();
   },
-  'frm-add': el => {
+  'frm-del-file': el => {
     collect();
-    const k = el.dataset.k;
-    const blank = { pages: { label: '', from: '', to: '' }, exercises: { label: '', count: '' }, links: { url: '', label: '' }, topics: { text: '' } }[k];
-    (draft[k] ||= []).push(blank);
-    rerenderForm();
-    const ins = document.querySelectorAll(`[data-f^="${k}.${draft[k].length - 1}."]`);
-    ins[0]?.focus();
-  },
-  'frm-del': el => {
-    collect();
-    const k = el.dataset.k, i = Number(el.dataset.v);
-    draft[k].splice(i, 1);
-    rerenderForm();
+    const [f] = draft.files.splice(Number(el.dataset.v), 1);
+    if (f && !S.events[draft.id]?.files?.some(x => x.id === f.id)) delFile(f.id);
+    analyzeDraft();
+    rerenderDetails();
   },
   paste: async () => {
     const ta = $('#f-msg');
@@ -681,36 +746,17 @@ const actions = {
             ta.value = (ta.value ? ta.value + '\n' : '') + txt;
           }
         }
-        draft.message = ta.value; updateSuggest();
+        draft.message = ta.value; analyzeAndShow();
         if (imgs.length) await addFiles(imgs);
         return;
       }
       const txt = await navigator.clipboard.readText();
       ta.value = (ta.value ? ta.value + '\n' : '') + txt;
-      draft.message = ta.value; updateSuggest();
+      draft.message = ta.value; analyzeAndShow();
     } catch {
       ta.focus();
       toast('לחיצה ארוכה בתיבה ואז "הדבק"');
     }
-  },
-  'apply-suggest': () => {
-    collect();
-    const g = suggestion;
-    if (!g) return;
-    if (g.type) draft.type = g.type;
-    if (g.subject) {
-      draft.subject = g.subject;
-      const k = kid();
-      if (!subjects(k).some(s => s[0] === g.subject)) { (k.subjects ||= []).push(g.subject); save(); }
-    }
-    if (g.date) draft.date = g.date;
-    if (g.pages) draft.pages = g.pages.map(p => ({ ...p }));
-    if (g.exercises && draft.type === 'test') draft.exercises = g.exercises.map(x => ({ ...x }));
-    if (g.topics) draft.topics = g.topics.map(x => ({ ...x }));
-    if (g.links) for (const l of g.links) if (!draft.links.some(x => x.url === l.url)) draft.links.push({ ...l });
-    rerenderForm();
-    toast('מילאתי. כדאי לבדוק שהכל נכון');
-    document.querySelector('.form-h')?.scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth', block: 'start' });
   },
   'add-subject': () => {
     collect();
@@ -723,22 +769,25 @@ const actions = {
     if (!n) return;
     const k = kid();
     if (!subjects(k).some(s => s[0] === n)) (k.subjects ||= []).push(n);
-    draft.subject = n;
-    save(); closeSheet(); rerenderForm();
+    draft.subject = n; draft._t.subject = 1;
+    save(); closeSheet(); rerenderDetails();
   },
   'ev-save': () => {
     collect();
     const k = kid();
     const e = draft;
-    if (!e.date) { toast('צריך לבחור תאריך'); return; }
+    if (e.files?.some(f => f.reading)) { toast('רגע, אני עוד קורא את הקובץ…'); return; }
+    if (!e.subject && e.type !== 'reading') { toast('באיזה מקצוע?'); document.querySelector('[data-k="subject"]')?.scrollIntoView({ block: 'center' }); return; }
+    if (!e.date) { toast('צריך לבחור תאריך'); $('[data-f="date"]')?.focus(); return; }
     e.title = e.title || autoTitle(e);
-    e.pages = (e.pages || []).filter(r => r.from || r.to || r.label);
-    e.exercises = (e.exercises || []).filter(r => r.count);
+    e.subject ||= 'קריאה';
+    e.pages = (e.pages || []).filter(r => r.from || r.to || r.label || r.list);
     e.links = (e.links || []).filter(r => r.url);
-    e.topics = (e.topics || []).filter(r => r.text);
     const isNew = !e.id;
     if (isNew) { e.id = uid(); e.kidId = k.id; e.created = Date.now(); e.planned = false; }
-    delete e._for;
+    const sig = sigOf(e);
+    if (!e.units || e._sig !== sig) { e.units = buildUnits(e, k.grade); e._sig = sig; }
+    delete e._for; delete e._t; delete e.found;
     const prev = S.events[e.id];
     S.events[e.id] = e;
     if (prev) (prev.files || []).filter(f => !e.files.some(x => x.id === f.id)).forEach(f => delFile(f.id));
@@ -746,6 +795,46 @@ const actions = {
     draft = null;
     toast(isNew ? 'האירוע נשמר!' : 'השינויים נשמרו');
     go('eventPage', { id: e.id }, true);
+  },
+  'edit-plan': () => { editPlan = !editPlan; render(); },
+  'unit-edit': el => {
+    const e = S.events[el.dataset.id];
+    const u = ensureUnits(e).find(x => String(x.key) === el.dataset.k);
+    if (!u) return;
+    openSheet(`<h2>שינוי משימה</h2><label class="fld"><span>מה עושים ברבע השעה הזה?</span><textarea id="u-text" rows="3" maxlength="160">${esc(u.text)}</textarea></label>
+      <div class="row"><button class="btn" data-act="unit-save" data-id="${esc(e.id)}" data-k="${esc(String(u.key))}">שמירה</button><button class="btn ghost" data-act="close">ביטול</button></div>`);
+    setTimeout(() => $('#u-text')?.focus(), 250);
+  },
+  'unit-add': el => {
+    openSheet(`<h2>משימה חדשה</h2><label class="fld"><span>מה עושים ברבע השעה הזה?</span><textarea id="u-text" rows="3" maxlength="160" placeholder="למשל: לפתור את דף העבודה"></textarea></label>
+      <div class="row"><button class="btn" data-act="unit-save" data-id="${esc(el.dataset.id)}">הוספה</button><button class="btn ghost" data-act="close">ביטול</button></div>`);
+    setTimeout(() => $('#u-text')?.focus(), 250);
+  },
+  'unit-save': el => {
+    const text = $('#u-text').value.trim();
+    if (!text) return;
+    const e = S.events[el.dataset.id];
+    const units = ensureUnits(e);
+    if (el.dataset.k) {
+      const u = units.find(x => String(x.key) === el.dataset.k);
+      if (u) { u.text = text; const t = S.tasks[`${e.id}:${u.key}`]; if (t) t.text = text; }
+    } else units.push({ key: 'a' + Date.now().toString(36), text });
+    closeSheet();
+    if (e.planned) replan(kid()); else save();
+    render();
+    toast(el.dataset.k ? 'עודכן' : 'המשימה נוספה');
+  },
+  'unit-del': el => {
+    const e = S.events[el.dataset.id];
+    const units = ensureUnits(e);
+    if (units.length <= 1) { toast('צריך להשאיר לפחות משימה אחת'); return; }
+    const i = units.findIndex(x => String(x.key) === el.dataset.k);
+    if (i < 0) return;
+    const [u] = units.splice(i, 1);
+    delete S.tasks[`${e.id}:${u.key}`];
+    if (e.planned) replan(kid()); else save();
+    render();
+    toast('המשימה נמחקה');
   },
   'del-ev': el => {
     const e = S.events[el.dataset.id];
@@ -809,13 +898,6 @@ const actions = {
   },
 };
 
-function rerenderForm() {
-  const y = window.scrollY;
-  $('#view').innerHTML = eventForm(view.p);
-  afterRender();
-  window.scrollTo(0, y);
-}
-
 document.addEventListener('click', e => {
   const el = e.target.closest('[data-act]');
   if (!el || el.tagName === 'INPUT') return;
@@ -843,20 +925,21 @@ document.addEventListener('change', async e => {
     const sheetOpen = $('#sheet').classList.contains('open');
     setTimeout(() => { render(); if (sheetOpen && view.name === 'calendar') { /* keep sheet */ } }, 350);
   }
-  if (el.id === 'f-files') await addFiles([...el.files]);
+  if (el.id === 'f-files') { await addFiles([...el.files]); el.value = ''; }
+  if (el.dataset.f === 'date' && view.name === 'eventForm') { collect(); draft._t.date = 1; rerenderDetails(); }
   const k = kid();
   if (el.id === 's-name' && el.value.trim()) { k.name = el.value.trim(); save(); }
   if (el.id === 's-rem') { k.reminder = el.value; save(); toast('נשמר'); }
   if (el.id === 's-eve') { k.evening = el.checked; save(); }
 });
 
-function updateSuggest() { const s = $('#suggest'); if (s) s.innerHTML = suggestHTML(); }
+function analyzeAndShow() { collect(); analyzeDraft(); rerenderDetails(); }
 let sugTimer;
 document.addEventListener('input', e => {
   if (e.target.id !== 'f-msg') return;
   draft.message = e.target.value;
   clearTimeout(sugTimer);
-  sugTimer = setTimeout(updateSuggest, 250);
+  sugTimer = setTimeout(analyzeAndShow, 400);
 });
 document.addEventListener('paste', e => {
   if (view.name !== 'eventForm') return;
@@ -873,7 +956,7 @@ document.addEventListener('drop', e => {
   if (files.length) addFiles(files);
   else {
     const txt = e.dataTransfer?.getData('text/plain');
-    if (txt) { const ta = $('#f-msg'); ta.value = (ta.value ? ta.value + '\n' : '') + txt; draft.message = ta.value; updateSuggest(); }
+    if (txt) { const ta = $('#f-msg'); ta.value = (ta.value ? ta.value + '\n' : '') + txt; draft.message = ta.value; analyzeAndShow(); }
   }
 });
 

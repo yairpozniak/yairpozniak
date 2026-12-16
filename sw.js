@@ -1,7 +1,7 @@
 // Network first, so every open gets the newest version; the cache is only
 // for when there is no internet. Bump VERSION on every release.
-const VERSION = 'v0.4.0';
-const FILES = ['./', 'index.html', 'styles.css', 'manifest.webmanifest', 'js/app.js', 'js/dates.js', 'js/holidays.js', 'js/planner.js', 'js/store.js', 'js/icons.js', 'js/content.js', 'js/parse.js', 'icons/favicon-64.png', 'icons/icon-192.png', 'assets/logo-full.webp', 'assets/mascot.webp'];
+const VERSION = 'v0.5.0';
+const FILES = ['./', 'index.html', 'styles.css', 'manifest.webmanifest', 'js/app.js', 'js/dates.js', 'js/holidays.js', 'js/planner.js', 'js/store.js', 'js/icons.js', 'js/content.js', 'js/parse.js', 'js/extract.js', 'icons/favicon-64.png', 'icons/icon-192.png', 'assets/logo-full.webp', 'assets/mascot.webp'];
 
 self.addEventListener('install', e => {
   self.skipWaiting();
