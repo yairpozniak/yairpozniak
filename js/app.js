@@ -1,11 +1,11 @@
 import * as D from './dates.js';
-import { hebDate, hebDay, holidaysOn } from './holidays.js';
+import { hebDate, hebDay, holidaysOn, isSchoolOff } from './holidays.js';
 import { schedule, makeUnits, buildUnits, dayOffWarnings, DAILY_CAP } from './planner.js';
 import { load, save, reset, uid, newFamilyCode, putFile, getFile, delFile, shrinkImage } from './store.js';
 import { icon, LOGO, MASCOT } from './icons.js';
 import { analyze } from './parse.js';
 import { extractFile } from './extract.js';
-const APP_VERSION = '0.5.8';
+const APP_VERSION = '0.6.0';
 import { APP_NAME, TYPES, SUBJECTS, extraColor, THEMES, GRADES, CHEERS, DONE_CHEERS, pick } from './content.js';
 
 const S = load();
@@ -84,10 +84,10 @@ window.addEventListener('popstate', e => {
   if (e.state?.name) { view = e.state; cheer = pick(CHEERS, kid()?.gender); render(); }
 });
 
-const TAB_VIEWS = ['home', 'calendar', 'settings'];
+const TAB_VIEWS = ['home', 'calendar', 'timetable', 'settings'];
 function render() {
   applyTheme();
-  const screens = { welcome, onbKid, onbParent, home, calendar, eventForm, eventPage, settings };
+  const screens = { welcome, onbKid, onbParent, home, calendar, timetable, eventForm, eventPage, settings };
   if (!S.me && !['welcome', 'onbKid', 'onbParent'].includes(view.name)) view = { name: 'welcome', p: {} };
   $('#view').innerHTML = screens[view.name](view.p);
   $('#view').dataset.view = view.name;
@@ -97,6 +97,7 @@ function render() {
     ['home', 'home', 'מה לפנינו'],
     ['calendar', 'calendar', 'לוח שנה'],
     isParent() || !kid() ? null : ['add', 'plus', 'הוסף אירוע'],
+    ['timetable', 'table', 'מערכת'],
     ['settings', 'gear', 'הגדרות'],
   ].filter(Boolean).map(([v, ic, label]) => `<button data-act="tab" data-v="${v}" class="${v === 'add' ? 'tab-add' : ''}" aria-current="${view.name === v}">${icon(ic)}<span>${label}</span></button>`).join('');
   afterRender();
@@ -235,6 +236,7 @@ function home() {
           ${todays.length ? `<span class="ring" style="--p:${Math.round((doneToday / todays.length) * 100)}"><b>${doneToday}/${todays.length}</b></span>` : ''}
           <button class="icon-btn day-nav" data-act="hday" data-v="1" aria-label="יום הבא">${icon('left')}</button>
         </div>
+        ${schoolLine(k, day, t0)}
         ${dayEvents.map(e => `<button class="day-ev" data-act="open-ev" data-id="${esc(e.id)}" style="--s:${subjectColor(k, e.subject)}">${icon(TYPES[e.type].icon)} ${day === t0 ? 'היום' : 'ביום הזה'}: <b>${esc(e.title)}</b></button>`).join('')}
         ${todays.length ? todays.map(t => taskRow(t, true)).join('') :
           `<p class="rest">${off ? 'יום חופשי. תהנו!' : day !== t0 ? (day < t0 ? 'לא היו משימות ביום הזה.' : 'אין משימות ביום הזה.') : upcoming.some(e => e.planned) ? 'אין משימות להיום. זמן לנוח!' : isParent() ? 'אין משימות להיום.' : 'אין משימות להיום. כשתבנה תכנית לימוד, המשימות יופיעו כאן.'}</p>`}
@@ -257,6 +259,54 @@ function home() {
       </section>`}
       ${past.length ? `<details class="past"><summary>אירועים שעברו (${past.length})</summary>${past.map(swipeCard).join('')}</details>` : ''}
     </div>`;
+}
+
+// ---------- school timetable ----------
+const TT_MAX = 9;
+// Lessons that only appear in the timetable (no tests or projects for them).
+const TT_EXTRA = [['חינוך גופני', '#16a34a'], ['אומנות', '#db2777'], ['מוזיקה', '#9333ea'], ['חינוך', '#0891b2'], ['ספרייה', '#a16207'], ['מחשבים', '#475569']];
+const ttColor = (k, n) => (TT_EXTRA.find(x => x[0] === n) || [, subjectColor(k, n)])[1];
+const ttOptions = k => [...subjects(k).filter(s => s[0] !== 'אחר'), ...TT_EXTRA.filter(x => !subjects(k).some(s => s[0] === x[0]))];
+const ttDay = (k, wd) => (k.timetable?.[wd] || []);
+function schoolLine(k, day, t0) {
+  const next = D.addDays(day, 1), wd = D.weekday(next);
+  if (wd > 5 || isSchoolOff(next)) return '';
+  const list = [...new Set(ttDay(k, wd).filter(Boolean))];
+  if (!list.length) return '';
+  const who = isParent() ? `ל${esc(k.name)}` : 'לך';
+  const when = day === t0 ? 'מחר' : `ביום ${D.DAYS[wd]}`;
+  return `<button class="school-next" data-act="tab" data-v="timetable">${icon('bag')}<span><b>${when} יש ${who}:</b> ${list.map(n => `<i style="--s:${ttColor(k, n)}">${esc(n)}</i>`).join('')}</span></button>`;
+}
+function timetable() {
+  const k = kid();
+  const head = `<header class="top"><h1>מערכת שעות</h1>${kidSwitcher(true)}</header>`;
+  if (!k) return `${head}<div class="wrap">${kidSwitcher(false)}</div>`;
+  const edit = !isParent();
+  const days = [0, 1, 2, 3, 4, 5];
+  const longest = Math.max(0, ...days.map(d => ttDay(k, d).length));
+  if (!edit && !longest) return `${head}<div class="wrap">${kidSwitcher(false)}<section class="card empty">${MASCOT('m-empty')}<h2>עוד אין מערכת שעות</h2><p>כש${esc(k.name)} ימלא את מערכת השעות, היא תופיע כאן.</p></section></div>`;
+  const rows = edit ? Math.min(TT_MAX, Math.max(6, longest + 1)) : longest;
+  const t0 = D.today(), wd = D.weekday(t0);
+  let grid = `<span class="tt-corner"></span>` + days.map(d => `<span class="tt-day ${d === wd ? 'now' : ''}">${D.DAYS_SHORT[d]}</span>`).join('');
+  for (let i = 0; i < rows; i++) {
+    grid += `<span class="tt-num">${i + 1}</span>` + days.map(d => {
+      const n = ttDay(k, d)[i] || '';
+      return `<button class="tt-cell ${n ? 'full' : ''} ${d === wd ? 'now' : ''}" ${n ? `style="--s:${ttColor(k, n)}"` : ''} ${edit ? `data-act="tt-cell" data-d="${d}" data-i="${i}"` : 'disabled'} aria-label="יום ${D.DAYS[d]}, שיעור ${i + 1}${n ? `: ${esc(n)}` : ''}">${n ? esc(n) : edit ? '+' : ''}</button>`;
+    }).join('');
+  }
+  return `${head}<div class="wrap">
+    ${kidSwitcher(false)}
+    <section class="card tt-card"><div class="tt">${grid}</div></section>
+    ${edit ? `<p class="hint center">${longest ? 'לוחצים על משבצת כדי לשנות אותה.' : 'לוחצים על משבצת ובוחרים מקצוע. אחרי כל בחירה עוברים לבד לשיעור הבא.'}</p>` : ''}
+  </div>`;
+}
+function ttSheet(d, i) {
+  const k = kid(), cur = ttDay(k, d)[i] || '';
+  openSheet(`<h2>יום ${D.DAYS[d]} · שיעור ${i + 1}</h2>
+    <div class="chips tt-pick">${ttOptions(k).map(([n, c]) => `<button type="button" class="chip" style="--s:${c}" data-act="tt-set" data-d="${d}" data-i="${i}" data-v="${esc(n)}" aria-pressed="${cur === n}">${esc(n)}</button>`).join('')}
+      <button type="button" class="chip add" data-act="tt-new" data-d="${d}" data-i="${i}">${icon('plus')} מקצוע</button>
+      <button type="button" class="chip" data-act="tt-set" data-d="${d}" data-i="${i}" data-v="" aria-pressed="${!cur}">אין שיעור</button></div>
+    <div class="row"><button class="btn ghost" data-act="close">סיימתי</button></div>`);
 }
 
 // ---------- calendar ----------
@@ -782,6 +832,31 @@ const actions = {
       ta.focus();
       toast('לחיצה ארוכה בתיבה ואז "הדבק"');
     }
+  },
+  'tt-new': el => {
+    openSheet(`<h2>מקצוע חדש</h2><label class="fld"><span>שם המקצוע</span><input id="new-sub" maxlength="20" placeholder="למשל: רובוטיקה"></label>
+      <div class="row"><button class="btn" data-act="tt-new-save" data-d="${el.dataset.d}" data-i="${el.dataset.i}">הוספה</button><button class="btn ghost" data-act="close">ביטול</button></div>`);
+    setTimeout(() => $('#new-sub')?.focus(), 250);
+  },
+  'tt-new-save': el => {
+    const n = $('#new-sub').value.trim();
+    if (!n) return;
+    const k = kid();
+    if (!ttOptions(k).some(s => s[0] === n)) (k.subjects ||= []).push(n);
+    el.dataset.v = n;
+    actions['tt-set'](el);
+  },
+  'tt-cell': el => ttSheet(Number(el.dataset.d), Number(el.dataset.i)),
+  'tt-set': el => {
+    const k = kid(), d = Number(el.dataset.d), i = Number(el.dataset.i);
+    k.timetable ||= {};
+    const list = [...ttDay(k, d)];
+    while (list.length <= i) list.push('');
+    list[i] = el.dataset.v;
+    while (list.length && !list[list.length - 1]) list.pop();
+    k.timetable[d] = list;
+    save(); render();
+    if (el.dataset.v && i + 1 < TT_MAX) ttSheet(d, i + 1); else closeSheet();
   },
   'add-subject': () => {
     collect();

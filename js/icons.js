@@ -28,6 +28,8 @@ const P = {
   moon: '<path d="M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z"/>',
   phone: '<rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M11 18.5h2"/>',
   share: '<path d="M12 3.5v11M7.5 8 12 3.5 16.5 8"/><path d="M5 12v8.5h14V12"/>',
+  table: '<rect x="3.5" y="4" width="17" height="16.5" rx="3"/><path d="M3.5 9.5h17M3.5 15h17M9.5 4v16.5"/>',
+  bag: '<path d="M7 9a5 5 0 0 1 10 0v11.5H7z"/><path d="M9.5 6V3.8h5V6"/><path d="M7 13.5h10M11 13.5v2h2v-2"/>',
 };
 export const icon = (name, cls = '') => `<svg class="ic ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[name] || ''}</svg>`;
 

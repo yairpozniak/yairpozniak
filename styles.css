@@ -389,3 +389,20 @@ input[type=date].empty:focus::-webkit-datetime-edit { color: inherit; }
 .day-ev .ic { width: 16px; height: 16px; color: var(--s); }
 .swipe-hint { margin: 6px 0 0; text-align: center; font-size: 12px; color: var(--mute); }
 .btn.link.center { display: block; margin: 6px auto 0; }
+
+/* ---------- school timetable ---------- */
+.tt-card { padding: 8px 6px; }
+.tt { display: grid; grid-template-columns: 16px repeat(6, minmax(0, 1fr)); gap: 3px; }
+.tt-corner { }
+.tt-day { text-align: center; font-weight: 700; font-size: 14px; color: var(--mute); padding: 4px 0; border-radius: 10px; }
+.tt-day.now { background: var(--c); color: #fff; }
+.tt-num { display: grid; place-items: center; font-size: 12px; color: var(--mute); font-weight: 700; }
+.tt-cell { min-height: 46px; padding: 3px 1px; border-radius: 10px; border: 1.5px dashed var(--line); background: none; color: var(--mute); font: inherit; font-size: 11.5px; letter-spacing: -.2px; line-height: 1.15; cursor: pointer; overflow-wrap: normal; word-break: keep-all; overflow: hidden; }
+.tt-cell.full { border: 0; border-inline-start: 3px solid var(--s); background: color-mix(in srgb, var(--s) 15%, var(--card)); color: var(--ink, inherit); font-weight: 600; }
+.tt-cell.now:not(.full) { border-color: color-mix(in srgb, var(--c) 45%, var(--line)); }
+.tt-cell:disabled { cursor: default; }
+.tt-pick .chip[style] { border-inline-start: 4px solid var(--s); }
+.hint.center { text-align: center; }
+.school-next { display: flex; gap: 8px; align-items: flex-start; width: 100%; text-align: start; font: inherit; font-size: 14px; color: inherit; background: var(--tint); border: 0; border-radius: 12px; padding: 8px 10px; margin-bottom: 8px; cursor: pointer; }
+.school-next > .ic { flex: none; width: 18px; height: 18px; color: var(--c); margin-top: 2px; }
+.school-next i { font-style: normal; display: inline-block; margin: 2px 0 0 4px; padding: 1px 8px; border-radius: 99px; font-size: 13px; background: color-mix(in srgb, var(--s) 16%, var(--card)); }
