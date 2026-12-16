@@ -6,7 +6,7 @@ import * as sync from './sync.js';
 import { icon, LOGO, MASCOT } from './icons.js';
 import { analyze } from './parse.js';
 import { extractFile } from './extract.js';
-const APP_VERSION = '0.9.2';
+const APP_VERSION = '0.10.0';
 import { APP_NAME, TYPES, SUBJECTS, SUBJECTS_MIDDLE, extraColor, THEMES, GRADES, CHEERS, DONE_CHEERS, pick } from './content.js';
 
 const S = load();
@@ -138,6 +138,8 @@ function taskRow(t, showEvent = true, full = false) {
     <span class="t-body"><span class="t-text">${esc(t.text)}</span>
     ${full && t.group ? `<small class="u-group">${esc(t.group)}</small>` : ''}
     ${full && t.detail ? `<small class="u-detail">${esc(t.detail)}</small>` : ''}
+    ${t.items?.length ? `<ul class="t-items">${t.items.map(i => `<li><span>${esc(i.text)}</span>${full && i.detail ? `<small class="u-detail">${esc(i.detail)}</small>` : ''}${i.links?.length ? `<span class="res">${i.links.map(l => `<a href="${linkHref(l.url)}" target="_blank" rel="noopener">${icon('link')}${esc(linkName(l))}</a>`).join('')}</span>` : ''}</li>`).join('')}</ul>` : ''}
+    ${ev && (t.items || t.kind === 'review') && hasMaterials(ev) ? `<button type="button" class="mat-btn" data-act="mats" data-id="${esc(ev.id)}">${icon('clip')} לחומרים שפורסמו</button>` : ''}
     ${t.links?.length ? `<span class="res">${t.links.map(l => `<a href="${linkHref(l.url)}" target="_blank" rel="noopener">${icon('link')}${esc(linkName(l))}</a>`).join('')}</span>` : ''}
     ${showEvent && ev ? `<span class="t-ev"><i style="background:${col}"></i>${esc(ev.title)} · ${D.relDays(ev.date)}</span>` : ''}</span>
   </label>`;
@@ -294,7 +296,10 @@ function home() {
   const past = evs.filter(e => e.date < t0).reverse();
   if (!homeDay || homeDay < D.addDays(t0, -7)) homeDay = t0;
   const day = homeDay;
-  const todays = kidTasks(k).filter(t => t.date === day).sort((a, b) => (a.ord ?? 0) - (b.ord ?? 0));
+  const evDate = t => S.events[t.eventId]?.date || '9999';
+  const todays = kidTasks(k).filter(t => t.date === day).sort((a, b) => (evDate(a) < evDate(b) ? -1 : evDate(a) > evDate(b) ? 1 : (a.ord ?? 0) - (b.ord ?? 0)));
+  const openToday = todays.filter(t => !t.done);
+  const firstEv = openToday.length > 1 ? S.events[openToday[0].eventId] : null;
   const miss = missed(k);
   const st = streak(k);
   const doneToday = todays.filter(t => t.done).length;
@@ -321,6 +326,7 @@ function home() {
         </div>
         ${schoolLine(k, day, t0)}
         ${dayEvents.map(e => `<button class="day-ev" data-act="open-ev" data-id="${esc(e.id)}" style="--s:${subjectColor(k, e.subject)}">${icon(TYPES[e.type].icon)} ${day === t0 ? 'היום' : 'ביום הזה'}: <b>${esc(e.title)}</b></button>`).join('')}
+        ${firstEv && new Set(openToday.map(t => t.eventId)).size > 1 ? `<p class="tip-today">${icon('sparkle')} כדאי להתחיל ב<b>${esc(firstEv.title)}</b>, כי ${{ test: 'המבחן', reading: 'הקריאה צריכה להסתיים', project: 'ההגשה', presentation: 'הפרזנטציה' }[firstEv.type]} ${D.relDays(firstEv.date)}.</p>` : ''}
         ${todays.length ? todays.map(t => taskRow(t, true)).join('') :
           `<p class="rest">${off ? 'יום חופשי. תהנו!' : day !== t0 ? (day < t0 ? 'לא היו משימות ביום הזה.' : 'אין משימות ביום הזה.') : upcoming.some(e => e.planned) ? 'אין משימות להיום. זמן לנוח!' : isParent() ? 'אין משימות להיום.' : 'אין משימות להיום. כשתבנה תכנית לימוד, המשימות יופיעו כאן.'}</p>`}
         ${day !== t0 ? `<button class="btn link center" data-act="hday" data-v="0">חזרה להיום</button>` : `<p class="swipe-hint">אפשר להחליק כדי לראות את מחר</p>`}
@@ -678,7 +684,8 @@ function eventPage(p) {
           <div class="plan-sum"><span class="bar big"><i style="width:${tasks.length ? Math.round((done / tasks.length) * 100) : 0}%"></i></span>
           <p><b>${done}</b> מתוך <b>${tasks.length}</b> משימות הושלמו</p></div>
           ${(e.warnings || []).map(w => `<p class="warn">${icon('warn')}<span>${esc(w)}</span></p>`).join('')}
-          ${Object.entries(byDate).map(([d, list]) => `<div class="pday ${d === D.today() ? 'is-today' : ''} ${d < D.today() ? 'is-past' : ''}"><h3>${Math.abs(D.diffDays(D.today(), d)) <= 1 ? D.relDays(d) + ' · ' : ''}יום ${D.DAYS[D.weekday(d)]} ${D.fmtShort(d)}</h3>${list.map(t => editing && !t.done && t.kind === 'work' ? unitRow(t, e, false) : taskRow(t, false, true)).join('')}</div>`).join('')}
+          ${editing && e.type === 'test' ? `<p class="sub">הנושאים במבחן. אפשר לשנות, למחוק ולהוסיף, והתכנית תסתדר מחדש:</p><ol class="units edit">${ensureUnits(e).map(u => unitRow(u, e, true)).join('')}</ol>` : ''}
+          ${Object.entries(byDate).map(([d, list]) => `<div class="pday ${d === D.today() ? 'is-today' : ''} ${d < D.today() ? 'is-past' : ''}"><h3>${Math.abs(D.diffDays(D.today(), d)) <= 1 ? D.relDays(d) + ' · ' : ''}יום ${D.DAYS[D.weekday(d)]} ${D.fmtShort(d)}</h3>${list.map(t => editing && !t.done && t.kind === 'work' && !t.items ? unitRow(t, e, false) : taskRow(t, false, true)).join('')}</div>`).join('')}
           ${editing ? `<button class="btn link" data-act="unit-add" data-id="${esc(e.id)}">${icon('plus')} הוספת משימה</button>` : ''}
           ${canEdit && !editing ? `<button class="btn big wide" data-act="plan-ok">${icon('check')} אישור</button>` : ''}`}
       </section>
@@ -695,6 +702,23 @@ function eventPage(p) {
       ${e.notes ? `<section class="card"><h2>הערות</h2><p class="notes">${esc(e.notes)}</p></section>` : ''}
       ${isParent() ? '' : `<button class="btn link danger wide" data-act="del-ev" data-id="${esc(e.id)}">${icon('trash')} מחיקת האירוע</button>`}
     </div>`;
+}
+
+// Everything the teacher published for an event, for the event page and the "materials" sheet.
+function hasMaterials(e) { return !!(e.message || e.links?.length || e.files?.length || e.pages?.length || e.book?.length || e.tips?.length || e.items?.some(i => i.links?.length)); }
+function materialsHTML(e) {
+  const seen = new Set();
+  const links = [...(e.links || []), ...(e.items || []).flatMap(i => i.links || [])].filter(l => l.url && !seen.has(l.url) && seen.add(l.url));
+  const pages = (e.pages || []).filter(r => r.from || r.list).map(r => `<li>${icon('reading')}<span>${r.label && !r.list ? esc(r.label) + ' · ' : ''}עמ׳ <bdi dir="ltr">${r.list ? esc(r.list.join(', ')) : esc(r.from) + (r.to && r.to !== r.from ? '–' + esc(r.to) : '')}</bdi>${r.list && r.label ? ' ' + esc(r.label) : ''}</span></li>`);
+  const files = (e.files || []).map(f => `<button class="file" data-act="open-file" data-id="${esc(f.id)}" data-mime="${esc(f.mime)}">${f.mime.startsWith('image/') ? `<img data-file="${esc(f.id)}" alt="">` : `<span class="fi">${icon('file')}</span>`}<span>${esc(f.name)}</span></button>`).join('');
+  const bookGroups = {};
+  (e.book || []).forEach(b => (bookGroups[b.head || ''] ||= []).push(b));
+  return `${links.length ? `<h3>${icon('link')} קישורים לתרגול</h3><ul class="mats">${links.map(l => `<li>${icon('link')}<a href="${linkHref(l.url)}" target="_blank" rel="noopener">${esc(linkName(l))}</a></li>`).join('')}</ul>` : ''}
+    ${pages.length ? `<h3>${icon('reading')} עמודים</h3><ul class="mats">${pages.join('')}</ul>` : ''}
+    ${Object.keys(bookGroups).length ? `<h3>${icon('reading')} תרגול בספר</h3>${Object.entries(bookGroups).map(([h, list]) => `${h ? `<h4>${esc(h)}</h4>` : ''}<ul class="book">${list.map(b => `<li><span>${esc(b.label)}</span><bdi dir="ltr">${b.from}–${b.to}</bdi></li>`).join('')}</ul>`).join('')}` : ''}
+    ${files ? `<h3>${icon('file')} קבצים</h3><div class="files">${files}</div>` : ''}
+    ${e.tips?.length ? `<h3>${icon('sparkle')} טיפים מהמורה</h3><ul class="tips-l">${e.tips.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
+    ${e.message ? `<details class="msg-d"><summary>${icon('clip')} ההודעה מהמורה</summary><blockquote class="msg">${linkify(e.message)}</blockquote></details>` : ''}`;
 }
 
 // One editable session: rename / delete.
@@ -1012,6 +1036,11 @@ const actions = {
     draft = null;
     toast(isNew ? 'האירוע נשמר!' : 'השינויים נשמרו');
     go('eventPage', { id: e.id }, true);
+  },
+  mats: el => {
+    const e = S.events[el.dataset.id];
+    if (!e) return;
+    openSheet(`<h2>${icon('clip')} החומרים ל${esc(e.title)}</h2><div class="mats-sheet">${materialsHTML(e)}</div><div class="row"><button class="btn ghost" data-act="close">סגירה</button></div>`);
   },
   'edit-plan': () => { editPlan = !editPlan; render(); },
   hday: el => moveDay(Number(el.dataset.v)),
@@ -1342,6 +1371,9 @@ cheer = pick(CHEERS, kid()?.gender);
 if (S.me) {
   // A new day: move nothing automatically, but drop tasks of events that were deleted.
   for (const t of Object.values(S.tasks)) if (!S.events[t.eventId]) delete S.tasks[t.id];
+  // Plans made before daily study units: rebuild once, on the kid's own phone.
+  if ((S.planV || 1) < 2 && S.me.role === 'kid' && S.kids[S.me.kidId]) { replan(S.kids[S.me.kidId]); }
+  S.planV = 2;
   save();
   view = { name: startView(), p: {} };
 } else view = S.introSeen ? { name: 'welcome', p: {} } : { name: 'guide', p: { intro: 1 } };

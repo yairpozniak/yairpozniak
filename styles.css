@@ -442,3 +442,19 @@ html, body { overflow-x: clip; }
 .g-dots i { width: 8px; height: 8px; border-radius: 9px; background: var(--line); transition: width .2s, background .2s; }
 .g-dots i.on { width: 22px; background: var(--c); }
 .g-next { margin: 0 20px; }
+
+/* ---------- daily study units ---------- */
+.t-items { margin: 4px 0 2px; padding-inline-start: 18px; display: grid; gap: 3px; font-size: 14px; }
+.t-items li { line-height: 1.4; }
+.t-items li > span:first-child { color: var(--ink); }
+.t-items .u-detail { display: block; }
+.mat-btn { display: inline-flex; gap: 5px; align-items: center; margin-top: 6px; padding: 5px 11px; border: 0; border-radius: 99px; background: color-mix(in srgb, var(--c) 12%, var(--card)); color: var(--c); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; width: fit-content; }
+.mat-btn .ic { width: 15px; height: 15px; }
+.task.done .mat-btn { opacity: .6; }
+.tip-today { display: flex; gap: 6px; align-items: flex-start; font-size: 14px; margin: 0 0 8px; color: var(--ink); background: var(--tint); border-radius: 12px; padding: 8px 10px; }
+.tip-today .ic { flex: none; width: 17px; height: 17px; color: var(--c); margin-top: 2px; }
+.mats-sheet { display: grid; gap: 6px; }
+.mats-sheet h3 { font-size: 16px; display: flex; gap: 6px; align-items: center; margin: 8px 0 0; }
+.mats-sheet h3 .ic { width: 18px; height: 18px; color: var(--c); }
+.mats-sheet h4 { font-size: 14px; margin: 4px 0 0; color: var(--mute); }
+.tips-l { margin: 0; padding-inline-start: 20px; display: grid; gap: 4px; }

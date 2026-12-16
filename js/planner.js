@@ -101,11 +101,7 @@ export function buildUnits(ev, grade) {
 }
 
 function reviewUnits(ev, grade) {
-  if (ev.type === 'test') {
-    const r = [{ key: 'r1', text: 'חזרה כללית לקראת המבחן', links: ev.links || [] }];
-    if (REVIEW[g(grade)] > 1) r.push({ key: 'r2', text: 'עוד סבב חזרה: לפתור שאלה מכל נושא' });
-    return r;
-  }
+  if (ev.type === 'test') return [{ key: 'r1', text: 'חזרה כללית לקראת המבחן', detail: REVIEW[g(grade)] > 1 ? 'לעבור על כל הנושאים, ולפתור שאלה אחת מכל נושא.' : 'לעבור על כל הנושאים.', links: ev.links || [] }];
   if (ev.type === 'presentation') return [{ key: 'fin', text: 'חזרה על הפרזנטציה מול מישהו בבית' }];
   if (ev.type === 'project') return [{ key: 'fin', text: 'בדיקה אחרונה: הכל מוכן להגשה?' }];
   return [];
@@ -116,6 +112,13 @@ export function makeUnits(ev, grade) {
   const rev = reviewUnits(ev, grade).map((u, j) => ({ ...u, kind: 'review', seq: u.key, ord: 1000 + j }));
   return [...work, ...rev];
 }
+
+// A test's material is studied in one "study unit" a day: its pieces are grouped by day.
+// A unit's seq lists its pieces ("d:0,1,2"), so checking it off marks all of them as done.
+const TEST_WINDOW = 14;   // start at most two weeks before the test
+// How many pieces of material (a topic, ~4 pages, 5 words, 5 exercises) fit in one day's unit.
+const PER_DAY = { 3: 2, 4: 2, 5: 2, 6: 3, 7: 3, 8: 3, 9: 4 };
+const pieceSeqs = seq => (String(seq).startsWith('d:') ? String(seq).slice(2).split(',') : [String(seq)]);
 
 // Pick `n` slots out of `days`, preferring empty days, spreading evenly, respecting the daily cap.
 function pickSlots(n, days, load, cap) {
@@ -154,7 +157,7 @@ export function schedule({ grade, blocked = [], events, tasks, today }) {
   // Done tasks stay, unless their session was deleted from an upcoming plan.
   const keys = {};
   for (const e of events) keys[e.id] = new Set(makeUnits(e, grade).map(u => u.seq));
-  const kept = tasks.filter(t => t.done && (t.date < today || !keys[t.eventId] || keys[t.eventId].has(String(t.seq))));
+  const kept = tasks.filter(t => t.done && (t.date < today || !keys[t.eventId] || pieceSeqs(t.seq).every(x => keys[t.eventId].has(x))));
   kept.forEach(t => { if (t.date >= today) load[t.date] = (load[t.date] || 0) + 1; });
   const out = [...kept];
   const warnings = {};
@@ -162,7 +165,7 @@ export function schedule({ grade, blocked = [], events, tasks, today }) {
 
   const planned = events.filter(e => e.planned && e.date > today).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
   for (const ev of planned) {
-    const doneSeq = new Set(kept.filter(t => t.eventId === ev.id).map(t => String(t.seq)));
+    const doneSeq = new Set(kept.filter(t => t.eventId === ev.id).flatMap(t => pieceSeqs(t.seq)));
     const units = makeUnits(ev, grade).filter(u => !doneSeq.has(u.seq));
     const work = units.filter(u => u.kind === 'work');
     const rev = units.filter(u => u.kind === 'review');
@@ -177,7 +180,7 @@ export function schedule({ grade, blocked = [], events, tasks, today }) {
     let days = [];
     for (let d = today; d <= lastWork; d = addDays(d, 1)) if (free(d)) days.push(d);
 
-    const place = (u, date) => out.push({ id: `${ev.id}:${u.seq}`, kidId: ev.kidId, eventId: ev.id, seq: u.seq, ord: u.ord, kind: u.kind, text: u.text, group: u.group || '', detail: u.detail || '', links: u.links || [], date, done: false });
+    const place = (u, date) => out.push({ id: `${ev.id}:${u.seq}`, kidId: ev.kidId, eventId: ev.id, seq: u.seq, ord: u.ord, kind: u.kind, text: u.text, group: u.group || '', detail: u.detail || '', links: u.links || [], items: u.items, date, done: false });
 
     if (!days.length && !reviewDay) {
       warn(ev.id, 'אין ימים פנויים לפני האירוע. כדאי לבטל יום חופשי, או להתחיל כבר היום.');
@@ -189,6 +192,27 @@ export function schedule({ grade, blocked = [], events, tasks, today }) {
     if (reviewDay) rev.forEach(u => { place(u, reviewDay); load[reviewDay] = (load[reviewDay] || 0) + 1; });
     else rev.forEach(u => work.push(u));
 
+    if (ev.type === 'test') {
+      // Group the pieces into one study unit a day, over the last two weeks before the test.
+      const pieces = work.filter(u => u.kind === 'work');
+      const extra = work.filter(u => u.kind !== 'work');
+      const win = days.slice(-TEST_WINDOW);
+      const n = Math.min(win.length, Math.ceil(pieces.length / PER_DAY[g(grade)]));
+      const doneUnits = kept.filter(t => t.eventId === ev.id && t.kind === 'work').length;
+      const total = doneUnits + n;
+      const slots = n ? pickSlots(n, win, load, cap) : [];
+      for (let i = 0; i < n; i++) {
+        const group = pieces.slice(Math.floor((i * pieces.length) / n), Math.floor(((i + 1) * pieces.length) / n));
+        place({
+          seq: 'd:' + group.map(u => u.seq).join(','), ord: i, kind: 'work',
+          text: total > 1 ? `יחידת לימוד ${doneUnits + i + 1} מתוך ${total}` : 'יחידת לימוד',
+          items: group.map(u => ({ text: u.text, group: u.group || '', detail: u.detail || '', links: u.links || [] })),
+        }, slots[i]);
+      }
+      extra.forEach(u => place(u, win[win.length - 1] || days[days.length - 1]));
+      if (slots.overflow) warn(ev.id, 'התכנית צפופה: יש ימים עם יותר משימות מהרגיל. כדאי להתחיל מוקדם או לוותר על יום חופשי.');
+      continue;
+    }
     const slots = pickSlots(work.length, days, load, cap);
     work.forEach((u, i) => place(u, slots[i]));
     if (slots.overflow) warn(ev.id, 'התכנית צפופה: יש ימים עם יותר משימות מהרגיל. כדאי להתחיל מוקדם או לוותר על יום חופשי.');
