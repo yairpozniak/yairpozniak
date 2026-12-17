@@ -266,6 +266,59 @@ function plainTopics(lines) {
   return items.length >= 2 ? items : [];
 }
 
+// ---------- the parts of a project ----------
+// "1 היכרות עם בעל החיים" / "1. ..." / "שקופית 2: ..." followed by its bullets → one part a day.
+const PART_SKIP = /הנחיות|אופן ה?הגשה|שימו לב|מועד|בהצלחה|בברכה|הערכה|ציון|תזכורת/;
+function projectParts(lines) {
+  const L = [];
+  for (let i = 0; i < lines.length; i++) {
+    let l = lines[i].replace(/\s+/g, ' ').trim();
+    if (!l) continue;
+    // A number alone on its line belongs to the line after it.
+    if (/^\d{1,2}[.)]?$/.test(l)) { const nx = (lines[i + 1] || '').trim(); if (nx) { l = `${l.replace(/[.)]/, '')}. ${nx}`; i++; } }
+    L.push(l);
+  }
+  const numOf = l => {
+    let m = l.match(/^(?:שקופית|חלק|שלב|פרק|סעיף)\s*(\d{1,2})\s*[:.)–-]?\s*(.*)$/);
+    if (m) return { n: +m[1], t: m[2] };
+    m = l.match(/^(\d{1,2})\s*[.):–-]?\s+([א-ת"'״׳].*)$/);
+    return m && +m[1] <= 20 && !/^\d{1,2}\s+(?:שקופיות|עמודים|שורות|משפטים|דקות|ימים)/.test(l) ? { n: +m[1], t: m[2] } : null;
+  };
+  const isBullet = l => BULLET.test(l);
+  const parts = [];
+  const tips = [];
+  let cur = null, sink = null, mixed = false;
+  L.forEach((l, i) => {
+    const num = numOf(l);
+    const nx = L[i + 1] || '';
+    if (num && num.t.length <= 60 && !/https?:\/\//.test(num.t)) {
+      if (cur && cur.n && !cur.detail.length) mixed = true; // two headings in a row: text copied from columns
+      cur = { n: num.n, text: clean(num.t), detail: [] }; parts.push(cur); sink = null; return;
+    }
+    if (PART_SKIP.test(l) && /[:：]$/.test(l)) { cur = null; sink = /הנחיות/.test(l) ? tips : null; return; }
+    if (!isBullet(l) && l.length <= 40 && isBullet(nx) && !/[.?!]$/.test(l)) {
+      if (PART_SKIP.test(l)) { cur = null; sink = /הנחיות/.test(l) ? tips : null; return; }
+      cur = { n: 0, text: clean(l), detail: [] }; parts.push(cur); sink = null; return;
+    }
+    const body = l.replace(BULLET, '').trim();
+    if (sink && isBullet(l)) { sink.push(short(body)); return; }
+    if (cur && body.length > 2 && !PART_SKIP.test(body)) cur.detail.push(body);
+  });
+  const numbered = parts.filter(x => x.n);
+  let out = numbered.length >= 2 ? numbered.sort((a, b) => a.n - b.n) : parts.filter(x => x.detail.length);
+  // The same number twice (a heading copied twice): keep the first.
+  out = out.filter((x, i) => !x.n || out.findIndex(y => y.n === x.n) === i);
+  if (out.length < 2) return null;
+  const slides = /שקופי/.test(lines.join(' '));
+  return {
+    items: out.slice(0, 15).map((x, i) => ({
+      text: `${slides ? 'שקופית' : 'חלק'} ${x.n || i + 1}: ${x.text}`,
+      ...(x.detail.length && !mixed ? { detail: short(x.detail.join(' · ')) } : {}),
+    })),
+    tips,
+  };
+}
+
 // ---------- main ----------
 /**
  * @param text   everything the teacher sent, joined (message + text of files)
@@ -277,7 +330,9 @@ export function analyze(text, { today, extraSubjects = [], links: fileLinks = []
   const lines = t.split(/\r?\n/);
   const out = {};
 
-  if (/מבחן|בוחן|מבדק|משימת(?:\s+ה)?\s*הצלחה/.test(t)) out.type = 'test';
+  const submit = /מועד\s+ה?הגשה|להגיש|תאריך\s+ה?הגשה|עבודת\s+[א-ת]/.test(t);
+  if (/מבחן|בוחן|מבדק|משימת(?:\s+ה)?\s*הצלחה/.test(t) && !submit) out.type = 'test';
+  else if (submit) out.type = 'project';
   else if (/מצגת|פרזנטציה|להציג|הצגה בכיתה/.test(t)) out.type = 'presentation';
   else if (/עבודה|פרויקט|פרוייקט|להגיש|הגשה/.test(t)) out.type = 'project';
   else if (/לקרוא|קריאה|קריאת/.test(t)) out.type = 'reading';
@@ -285,6 +340,18 @@ export function analyze(text, { today, extraSubjects = [], links: fileLinks = []
   const subj = findSubject(t, extraSubjects) || extraSubjects.find(x => x && t.includes(x));
   if (subj) out.subject = subj;
   Object.assign(out, findDate(t, today));
+
+  // A project or presentation: its parts, one a day.
+  if (out.type === 'project' || out.type === 'presentation') {
+    const pp = projectParts(lines);
+    if (pp) {
+      out.items = pp.items;
+      if (pp.tips.length) out.tips = pp.tips;
+      const links = findLinks(lines, fileLinks);
+      if (links.length) out.links = links;
+      return out;
+    }
+  }
 
   // What to study
   const blocks = sections(lines);

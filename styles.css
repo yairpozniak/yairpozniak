@@ -470,3 +470,9 @@ html, body { overflow-x: clip; }
 .fam-code small .ic { width: 15px; height: 15px; }
 .fam-big { display: flex; justify-content: center; gap: 8px; margin: 6px 0; }
 .fam-big span { width: 44px; height: 56px; display: grid; place-items: center; border-radius: 12px; background: var(--tint); color: var(--c); font-size: 30px; font-weight: 800; }
+
+/* ---------- copying text out of a picture ---------- */
+.ocr-tip { display: flex; gap: 10px; margin-top: 10px; padding: 12px 14px; border-radius: 14px; background: #fff7e6; color: #5c4a1e; font-size: 14px; line-height: 1.5; }
+.ocr-tip > .ic { flex: none; width: 20px; height: 20px; color: #e0a100; margin-top: 2px; }
+.ocr-tip ol { margin: 6px 0 0; padding-inline-start: 18px; }
+.ocr-tip li { margin: 2px 0; }

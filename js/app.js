@@ -6,7 +6,7 @@ import * as sync from './sync.js';
 import { icon, LOGO, MASCOT } from './icons.js';
 import { analyze } from './parse.js';
 import { extractFile } from './extract.js';
-const APP_VERSION = '0.10.1';
+const APP_VERSION = '0.11.0';
 import { APP_NAME, TYPES, SUBJECTS, SUBJECTS_MIDDLE, extraColor, THEMES, GRADES, CHEERS, DONE_CHEERS, pick } from './content.js';
 
 const S = load();
@@ -510,7 +510,13 @@ function fileListHTML() {
       ${f.mime.startsWith('image/') ? `<img data-file="${esc(f.id)}" alt="">` : `<span class="fi">${icon('file')}</span>`}
       <span>${esc(f.name)}</span>${f.reading ? `<small class="reading">קורא…</small>` : ''}${f.odd ? `<small class="odd">${icon('warn')} לא נראה קשור</small>` : ''}
       <button type="button" class="icon-btn" data-act="frm-del-file" data-v="${i}" aria-label="מחיקה">${icon('x')}</button></div>`).join('');
-  return items ? `<div class="files">${items}</div>` : '';
+  const img = (draft.files || []).some(f => f.mime.startsWith('image/'));
+  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const hint = img && !(draft.message || '').trim() ? `<div class="ocr-tip">${icon('sparkle')}<div><b>יש טקסט בתמונה? אפשר להעתיק אותו, ואז אבין מה לעשות:</b>
+      <ol>${ios ? '<li>פותחים את התמונה באפליקציית התמונות.</li><li>לוחצים לחיצה ארוכה על הטקסט, ואז "בחר הכל" ו"העתק".</li>'
+        : '<li>פותחים את התמונה ב-Google Photos (או בגלריה).</li><li>לוחצים על Lens, ואז "טקסט", "בחירת הכל" ו"העתקה".</li>'}
+      <li>חוזרים לכאן ולוחצים על "הדבקה".</li></ol></div></div>` : '';
+  return (items ? `<div class="files">${items}</div>` : '') + hint;
 }
 
 function detailsHTML() {
@@ -541,7 +547,8 @@ function detailsHTML() {
         <input data-f="pages.0.label" value="${esc(e.pages?.[0]?.label || '')}" placeholder="שם הספר">
         <label class="mini"><small>מעמוד</small><input data-f="pages.0.from" value="${esc(e.pages?.[0]?.from || '')}" inputmode="numeric" class="num"></label>
         <label class="mini"><small>עד עמוד</small><input data-f="pages.0.to" value="${esc(e.pages?.[0]?.to || '')}" inputmode="numeric" class="num"></label></div></fieldset>` : ''}
-    ${isChunk ? `<div class="fld"><span>כמה זמן לדעתך ${e.type === 'presentation' ? 'תיקח ההכנה' : 'תיקח העבודה'}?</span>
+    ${isChunk ? partsHTML(e) : ''}
+    ${isChunk && !e.items?.length ? `<div class="fld"><span>כמה זמן לדעתך ${e.type === 'presentation' ? 'תיקח ההכנה' : 'תיקח העבודה'}?</span>
       <div class="chips">${chip('fpick', 'effort', 'S', 'קצרה · שעה', e.effort === 'S')}${chip('fpick', 'effort', 'M', 'בינונית · שעתיים', e.effort === 'M')}${chip('fpick', 'effort', 'L', 'גדולה · 4 שעות', e.effort === 'L')}${chip('fpick', 'effort', 'C', 'אחר', e.effort === 'C')}</div>
       ${e.effort === 'C' ? `<label class="inline"><input data-f="hours" value="${esc(e.hours)}" inputmode="decimal" class="num"> שעות בסך הכל</label>` : ''}</div>` : ''}
     ${e.type === 'test' ? `<section class="fld plan-preview"><span>מה ללמוד</span>
@@ -552,6 +559,18 @@ function detailsHTML() {
     ${extras.length ? `<p class="hint extras">${icon('sparkle')} מצאתי גם: ${extras.join(' · ')}. הכל יופיע בדף האירוע.</p>` : ''}
     <label class="fld"><span>הערות</span><textarea data-f="notes" rows="2" placeholder="משהו חשוב לזכור?">${esc(e.notes)}</textarea></label>
     <button class="btn big" data-act="ev-save">${draft.id ? 'שמירה' : 'שמור אירוע'}</button>`;
+}
+
+// A project's parts: found in the teacher's text, or written by the kid, one line a part.
+function partsHTML(e) {
+  const what = e.type === 'presentation' ? 'ההכנה' : 'העבודה';
+  const parts = (e.items || []).filter(it => it.text);
+  return `<section class="fld plan-preview"><span>חלקי ${what}</span>
+    ${parts.length ? `<ol class="units">${parts.map(u => `<li>${unitBody(u)}</li>`).join('')}</ol>
+      <small class="hint">כל חלק הוא יום עבודה. ביום שלפני ${e.type === 'presentation' ? 'ההצגה יש חזרה מול מישהו בבית' : 'ההגשה יש בדיקה אחרונה'}.</small>`
+      : `<small class="hint">${(e.message || '').trim() || e.files?.length ? 'לא מצאתי חלקים בהודעה. ' : ''}אם ${what} מחולקת לחלקים (שקופיות, פרקים, שאלות), אפשר לכתוב אותם, וכל חלק יהיה יום עבודה. אחרת, בחר${G('', 'י')} למטה כמה זמן היא תיקח.</small>`}
+    <button type="button" class="btn link" data-act="parts-edit">${icon('edit')} ${parts.length ? 'שינוי החלקים' : 'כתיבת החלקים'}</button>
+  </section>`;
 }
 
 const linkHref = u => esc(/^https?:/i.test(u) ? u : 'https://' + u);
@@ -582,7 +601,7 @@ function analyzeDraft() {
   }
   if (a.date && !t.date) draft.date = a.date;
   draft.pastDate = a.pastDate || '';
-  for (const key of ['items', 'words', 'links', 'tips', 'book', 'exercises']) draft[key] = a[key] || [];
+  for (const key of ['items', 'words', 'links', 'tips', 'book', 'exercises']) if (!(key === 'items' && t.items)) draft[key] = a[key] || [];
   if (draft.type !== 'reading' || !t.pages) draft.pages = a.pages || [];
   if (text) draft.topics = [];
 }
@@ -628,7 +647,7 @@ async function addFiles(list) {
   if (odd) toast('המממ... אני חושב שהעליתם קובץ לא נכון 🙂 בדקו שוב', 5000);
   else if (read) toast(read === 1 ? 'קראתי את הקובץ!' : 'קראתי את הקבצים!');
   else if (failed) toast('את הקובץ שמרתי, אבל לא הצלחתי לקרוא אותו');
-  else if (imgs && !(draft.message || '').trim()) toast('את התמונה שמרתי. כדי שאבין מה ללמוד, כדאי להדביק גם את הטקסט');
+  else if (imgs && !(draft.message || '').trim()) toast('את התמונה שמרתי');
   else toast(list.length === 1 ? 'הקובץ נוסף' : 'הקבצים נוספו');
 }
 
@@ -665,7 +684,7 @@ function eventPage(p) {
   const mats = [
     ...(e.pages || []).filter(r => r.from || r.list).map(r => `<li>${icon('reading')}<span>${r.label && !r.list ? esc(r.label) + ' · ' : ''}עמ׳ <bdi dir="ltr">${r.list ? esc(r.list.join(', ')) : esc(r.from) + (r.to && r.to !== r.from ? '–' + esc(r.to) : '')}</bdi>${r.list && r.label ? ' ' + esc(r.label) : ''}</span></li>`),
     ...(e.exercises || []).filter(r => r.count).map(r => `<li>${icon('edit')}<span>${esc(r.count)} תרגילים${r.label ? ' · ' + esc(r.label) : ''}</span></li>`),
-    ...(e.type === 'project' || e.type === 'presentation' ? [`<li>${icon('project')}<span>הערכת זמן: ${e.effort === 'C' ? esc(e.hours) + ' שעות' : { S: 'שעה', M: 'שעתיים', L: '4 שעות' }[e.effort]}</span></li>`] : []),
+    ...((e.type === 'project' || e.type === 'presentation') && !e.items?.length ? [`<li>${icon('project')}<span>הערכת זמן: ${e.effort === 'C' ? esc(e.hours) + ' שעות' : { S: 'שעה', M: 'שעתיים', L: '4 שעות' }[e.effort]}</span></li>`] : []),
     ...(e.links || []).filter(l => l.url).map(l => `<li>${icon('link')}<a href="${linkHref(l.url)}" target="_blank" rel="noopener">${esc(linkName(l))}</a></li>`),
   ].join('');
   const files = (e.files || []).map(f => `<button class="file" data-act="open-file" data-id="${esc(f.id)}" data-mime="${esc(f.mime)}">
@@ -678,7 +697,8 @@ function eventPage(p) {
     reading: `אחלק את העמודים למנות קטנות, כך שתסיים${G('', 'י')} בזמן בלי לחץ.`,
     presentation: `אחלק את ההכנה למשימות קצרות, ואשאיר את היום שלפני לחזרה מול מישהו בבית.`,
   }[e.type];
-  const units = e.planned ? [] : makeUnits(e, k.grade).filter(u => u.kind === 'work');
+  const extracted = e.type === 'test' || e.items?.length;
+  const units = e.planned || !extracted ? [] : makeUnits(e, k.grade).filter(u => u.kind === 'work');
   return `<header class="top ev-top" style="--s:${col}"><div class="top-row">
       <button class="icon-btn" data-act="back" aria-label="חזרה">${icon('back')}</button>
       <span class="ev-type">${icon(TYPES[e.type].icon)} ${TYPES[e.type].label} · ${esc(e.subject)}</span>
@@ -1147,6 +1167,22 @@ const actions = {
     render();
   },
   fam: () => famSheet(),
+  'parts-edit': () => {
+    collect();
+    const txt = (draft.items || []).map(it => it.text).join('\n');
+    openSheet(`<h2>${icon('edit')} חלקי ${draft.type === 'presentation' ? 'ההכנה' : 'העבודה'}</h2>
+      <p class="sub">שורה לכל חלק. כל חלק יהיה יום עבודה.</p>
+      <textarea id="parts-text" rows="7" placeholder="שקופית 1: היכרות&#10;שקופית 2: ...">${esc(txt)}</textarea>
+      <div class="row"><button class="btn" data-act="parts-save">שמירה</button><button class="btn ghost" data-act="close">ביטול</button></div>`);
+    setTimeout(() => $('#parts-text')?.focus(), 250);
+  },
+  'parts-save': () => {
+    const old = Object.fromEntries((draft.items || []).map(it => [it.text, it]));
+    draft.items = $('#parts-text').value.split('\n').map(x => x.replace(/^\s*(?:[*\-•·]|\d{1,2}[.)])\s*/, '').trim()).filter(Boolean).slice(0, 20).map(t => old[t] || { text: t });
+    draft._t.items = 1;
+    closeSheet();
+    rerenderDetails();
+  },
   'fam-copy': async () => {
     try { await navigator.clipboard.writeText(S.familyCode); toast('הקוד הועתק!'); }
     catch { toast(`הקוד: ${S.familyCode}`); }

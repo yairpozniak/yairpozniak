@@ -87,6 +87,9 @@ function readingWork(ev, grade) {
 }
 
 function chunkWork(ev) {
+  // The teacher listed the parts (slides, chapters…): one part a day, as written.
+  const parts = (ev.items || []).filter(it => it.text);
+  if (parts.length) return parts.map(it => ({ text: it.text, detail: it.detail || '', links: it.links || [] }));
   const hours = ev.effort === 'C' ? Math.max(0.5, Number(ev.hours) || 1) : EFFORT_HOURS[ev.effort || 'M'];
   const n = Math.max(1, Math.round(hours * 4) - 1);
   const units = [];
