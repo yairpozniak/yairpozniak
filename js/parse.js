@@ -115,7 +115,7 @@ function sections(lines) {
 
 // "חוקיות וסדרות: זיהוי כלל של..." → title + detail
 function splitItem(x) {
-  x = x.replace(/\s+/g, ' ').trim().replace(/[.;]\s*$/, '');
+  x = x.replace(/\s+/g, ' ').trim().replace(/[.;]\s*$/, '').trim();
   let m = x.match(/^([^:：(]{3,48}?)\s*[:：]\s+(.{4,})$/);
   if (m) return { text: clean(m[1]), detail: m[2] };
   m = x.match(/^(.{3,48}?)\s[–—-]\s(.{4,})$/);
@@ -247,7 +247,8 @@ function findWords(lines) {
 // are the topics, and a short line followed by longer ones is a heading.
 function plainTopics(lines) {
   const L = lines.map(l => l.replace(/\s+/g, ' ').trim());
-  const start = L.findIndex(l => /נושא|החומר|לחזור על|ללמוד/.test(l) && /:$/.test(l));
+  // "הנושאים למבחן:" — or the same heading without the colon, on a short line of its own.
+  const start = L.findIndex(l => /נושא|החומר|לחזור על|ללמוד/.test(l) && (/:$/.test(l) || (l.length <= 30 && !/[.!?]$/.test(l))));
   if (start < 0) return [];
   const block = [];
   for (let i = start + 1; i < L.length; i++) {
@@ -258,8 +259,11 @@ function plainTopics(lines) {
   }
   const items = [];
   let group = '';
+  // When the topics end with a period, a short line without one is the heading of the topics under it.
+  const dotted = block.filter(l => /\.\s*$/.test(l)).length >= block.length / 2;
   block.forEach((l, i) => {
     const nx = block[i + 1];
+    if (dotted && l.length <= 30 && !/[.!?]\s*$/.test(l) && nx && /\.\s*$/.test(nx)) { group = clean(l); return; }
     if (l.length <= 45 && /[.:]$/.test(l) && nx && nx.length > l.length + 10) { group = clean(l); return; }
     items.push({ ...splitItem(l), group });
   });
