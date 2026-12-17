@@ -458,3 +458,15 @@ html, body { overflow-x: clip; }
 .mats-sheet h3 .ic { width: 18px; height: 18px; color: var(--c); }
 .mats-sheet h4 { font-size: 14px; margin: 4px 0 0; color: var(--mute); }
 .tips-l { margin: 0; padding-inline-start: 20px; display: grid; gap: 4px; }
+
+/* ---------- family code ---------- */
+.fam-pill { display: inline-flex; align-items: center; gap: 6px; margin-top: 8px; padding: 5px 12px; border: 0; border-radius: 99px; background: rgba(255,255,255,.18); color: inherit; font: inherit; font-size: 13px; cursor: pointer; }
+.fam-pill .ic { width: 15px; height: 15px; }
+.fam-pill b { font-size: 15px; letter-spacing: 1.5px; }
+.fam-code { display: flex; align-items: center; gap: 10px; width: 100%; padding: 12px 14px; border: 1.5px dashed color-mix(in srgb, var(--c) 45%, var(--line)); border-radius: 16px; background: var(--tint); color: inherit; font: inherit; cursor: pointer; text-align: start; }
+.fam-code span { color: var(--mute); font-size: 14px; }
+.fam-code b { font-size: 24px; letter-spacing: 3px; color: var(--c); }
+.fam-code small { margin-inline-start: auto; display: inline-flex; gap: 4px; align-items: center; color: var(--c); font-weight: 600; font-size: 13px; }
+.fam-code small .ic { width: 15px; height: 15px; }
+.fam-big { display: flex; justify-content: center; gap: 8px; margin: 6px 0; }
+.fam-big span { width: 44px; height: 56px; display: grid; place-items: center; border-radius: 12px; background: var(--tint); color: var(--c); font-size: 30px; font-weight: 800; }

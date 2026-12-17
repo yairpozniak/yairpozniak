@@ -6,7 +6,7 @@ import * as sync from './sync.js';
 import { icon, LOGO, MASCOT } from './icons.js';
 import { analyze } from './parse.js';
 import { extractFile } from './extract.js';
-const APP_VERSION = '0.10.0';
+const APP_VERSION = '0.10.1';
 import { APP_NAME, TYPES, SUBJECTS, SUBJECTS_MIDDLE, extraColor, THEMES, GRADES, CHEERS, DONE_CHEERS, pick } from './content.js';
 
 const S = load();
@@ -279,6 +279,19 @@ function guideSync() {
 }
 document.addEventListener('scroll', e => { if (e.target.id === 'g-track') guideSync(); }, true);
 
+// ---------- family code, always one tap away ----------
+const famText = () => `מצטרפים לתכנוני: https://tinyurl.com/tichnuni\nקוד המשפחה שלנו: ${S.familyCode}`;
+const famPill = () => (S.familyCode ? `<button class="fam-pill" data-act="fam">${icon('user')}<span>קוד משפחה</span><b dir="ltr">${esc(S.familyCode)}</b></button>` : '');
+function famSheet() {
+  openSheet(`<h2>${icon('user')} קוד המשפחה</h2>
+    <p class="sub">${isParent() ? 'ילדים שנרשמים עם הקוד הזה יופיעו אצלך.' : 'עם הקוד הזה ההורים והאחים מצטרפים למשפחה.'}</p>
+    <div class="fam-big" dir="ltr">${esc(S.familyCode).split('').map(c => `<span>${c}</span>`).join('')}</div>
+    <div class="row">
+      <button class="btn" data-act="fam-copy">${icon('clip')} העתקה</button>
+      ${navigator.share ? `<button class="btn ghost" data-act="fam-share">${icon('share')} שליחה</button>` : `<a class="btn ghost" href="https://wa.me/?text=${encodeURIComponent(famText())}" target="_blank" rel="noopener">${icon('share')} וואטסאפ</a>`}
+    </div>`);
+}
+
 // ---------- home ----------
 function kidSwitcher(inHead) {
   const kids = Object.values(S.kids);
@@ -313,7 +326,7 @@ function home() {
 
   return `<header class="top">
       <div class="top-row"><h1>מה לפנינו?</h1>${st ? `<span class="streak" title="ימים ברצף">${icon('flame')}<b>${st}</b> ${st === 1 ? 'יום' : 'ימים'} ברצף</span>` : ''}</div>
-      ${cheerLine()}${kidSwitcher(true)}
+      ${cheerLine()}${famPill()}${kidSwitcher(true)}
     </header>
     <div class="wrap">
       ${kidSwitcher(false)}
@@ -742,6 +755,13 @@ function settings() {
   const meId = S.me.role === 'kid' ? S.me.kidId : S.me.parentId;
   return `<header class="top"><div class="top-row"><h1>הגדרות</h1></div>${cheerLine()}</header>
     <div class="wrap">
+      <section class="card">
+        <h2>${icon('user')} המשפחה</h2>
+        <button class="fam-code" data-act="fam"><span>קוד המשפחה</span><b dir="ltr">${esc(S.familyCode || '')}</b><small>${icon('share')} שליחה</small></button>
+        <p class="note">${isParent() ? 'ילדים שנרשמים עם הקוד הזה יופיעו אצלך.' : 'ההורים, והאחים שלך, נכנסים עם הקוד הזה.'}</p>
+        <p class="sync-st st-${sync.status.state}">${{ ok: `${icon('check')} מסונכרן`, connecting: 'מתחבר…', offline: 'אין אינטרנט כרגע. השינויים יישלחו כשיחזור.', error: `${icon('warn')} אין חיבור לשרת כרגע`, off: '' }[sync.status.state]}</p>
+        ${isParent() ? '' : `<button class="btn link" data-act="join-family">יש לאחים קוד משפחה אחר? מצטרפים אליו</button>`}
+      </section>
       ${!isParent() && k ? `<section class="card form">
         <h2>הפרטים שלי</h2>
         <label class="fld"><span>שם</span><input id="s-name" value="${esc(k.name)}" maxlength="20"></label>
@@ -761,13 +781,6 @@ function settings() {
         ${offDays.length ? `<div class="chips">${offDays.map(d => `<button class="chip" data-act="toggle-off" data-d="${d}" aria-pressed="true">${D.DAYS_SHORT[D.weekday(d)]} ${D.fmtShort(d)} ${icon('x')}</button>`).join('')}</div>` : `<p class="rest">אין ימים חופשיים מסומנים.</p>`}
         <p class="note">מסמנים יום חופשי בלוח השנה: מקישים על היום ובוחרים "ביום הזה אני לא ${G('לומד', 'לומדת')}".</p>
       </section>` : ''}
-      <section class="card">
-        <h2>${icon('user')} המשפחה</h2>
-        <p>קוד המשפחה: <b class="code">${esc(S.familyCode || '')}</b></p>
-        <p class="note">${isParent() ? 'ילדים שנרשמים עם הקוד הזה יופיעו אצלך.' : 'ההורים, והאחים שלך, נכנסים עם הקוד הזה.'}</p>
-        <p class="sync-st st-${sync.status.state}">${{ ok: `${icon('check')} מסונכרן`, connecting: 'מתחבר…', offline: 'אין אינטרנט כרגע. השינויים יישלחו כשיחזור.', error: `${icon('warn')} אין חיבור לשרת כרגע`, off: '' }[sync.status.state]}</p>
-        ${isParent() ? '' : `<button class="btn link" data-act="join-family">יש לאחים קוד משפחה אחר? מצטרפים אליו</button>`}
-      </section>
       <section class="card">
         <h2>${icon('sparkle')} איך משתמשים בתכנוני?</h2>
         <p class="note">הסבר קצר על כל מה שאפשר לעשות באפליקציה.</p>
@@ -1133,6 +1146,12 @@ const actions = {
     if (key === 'grade') replan(k); else save();
     render();
   },
+  fam: () => famSheet(),
+  'fam-copy': async () => {
+    try { await navigator.clipboard.writeText(S.familyCode); toast('הקוד הועתק!'); }
+    catch { toast(`הקוד: ${S.familyCode}`); }
+  },
+  'fam-share': async () => { try { await navigator.share({ title: 'תכנוני', text: famText() }); } catch { /* cancelled */ } },
   'push-on': async el => {
     el.disabled = true; el.textContent = 'רגע…';
     const r = await sync.enablePush(kid().id);
