@@ -103,7 +103,7 @@ function testWork(ev) {
       units.push({ fine: 'x', ex: [a, b], label: r.label || '', text: `לפתור תרגילים ${range(a, b)}${r.label ? ' · ' + r.label : ''}` });
     }
   }
-  if (!units.length) units.push({ text: 'ללמוד ולחזור על החומר' });
+  // No material found: no tasks. The event page asks for the material instead.
   return units;
 }
 
@@ -149,7 +149,9 @@ function reviewUnits(ev, grade) {
 }
 
 export function makeUnits(ev, grade) {
-  const work = (ev.units || buildUnits(ev, grade)).map((u, i) => ({ ...u, kind: 'work', seq: String(u.key ?? i), ord: i }));
+  // (Older events got a general "study the material" task; it's dropped now.)
+  const work = (ev.units || buildUnits(ev, grade)).filter(u => !(u.text === 'ללמוד ולחזור על החומר' && !u.items)).map((u, i) => ({ ...u, kind: 'work', seq: String(u.key ?? i), ord: i }));
+  if (ev.type === 'test' && !work.length) return [];
   const rev = reviewUnits(ev, grade).map((u, j) => ({ ...u, kind: 'review', seq: u.key, ord: 1000 + j }));
   return [...work, ...rev];
 }

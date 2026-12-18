@@ -505,3 +505,8 @@ html, body { overflow-x: clip; }
 .multi-l span { display: flex; flex-direction: column; border-inline-start: 4px solid var(--s); padding-inline-start: 10px; }
 .multi-l small { color: var(--mute); }
 .multi-l input:disabled + span { opacity: .55; }
+
+/* ---------- a test without study material ---------- */
+.no-mat { display: flex; gap: 12px; align-items: flex-start; margin: 4px 0 12px; padding: 12px 14px; border-radius: 16px; background: #fff7e6; color: #5c4a1e; line-height: 1.55; }
+.no-mat .mascot, .no-mat img { flex: none; width: 52px; height: auto; }
+.no-mat p { margin: 0; }

@@ -6,7 +6,7 @@ import * as sync from './sync.js';
 import { icon, LOGO, MASCOT } from './icons.js';
 import { analyze, splitEvents } from './parse.js';
 import { extractFile } from './extract.js';
-const APP_VERSION = '0.13.0';
+const APP_VERSION = '0.13.1';
 import { APP_NAME, TYPES, SUBJECTS, SUBJECTS_MIDDLE, extraColor, THEMES, GRADES, CHEERS, DONE_CHEERS, pick } from './content.js';
 
 const S = load();
@@ -591,12 +591,16 @@ function detailsHTML() {
       ${hasInput && (e.items?.length || e.words?.length || e.pages?.length || e.exercises?.length || e.topics?.length) ? (measure(e) ? `<ol class="units">${summarize(units).map(u => `<li>${unitBody(u)}</li>`).join('')}</ol>
         <small class="hint">${amountText(measure(e))} אפרוס אותם על פני הימים שנשארו עד המבחן, וביום שלפניו נעשה חזרה.</small>` : `<small class="hint rec">ככה אני ממליץ לחלק את חומרי הלימוד:</small><ol class="units">${units.map(u => `<li>${unitBody(u)}</li>`).join('')}</ol>
         <small class="hint">בכל יום נלמד כמה נושאים, ובסוף יש יום חזרה. אחרי השמירה אפשר לשנות, למחוק ולהוסיף נושאים.</small>`) :
-        `<small class="hint">${hasInput ? 'לא מצאתי רשימת נושאים או עמודים, אז תהיה משימה אחת של לימוד וחזרה. אחרי השמירה אפשר לשנות ולהוסיף משימות.' : `כשתדביק${G('', 'י')} את ההודעה או תצרפ${G('', 'י')} קובץ, אבנה מזה את רשימת המשימות.`}</small>`}
+        `<small class="hint">${hasInput ? NO_MAT_FORM : `כשתדביק${G('', 'י')} את ההודעה או תצרפ${G('', 'י')} קובץ, אבנה מזה את רשימת המשימות.`}</small>`}
       </section>` : ''}
     ${extras.length ? `<p class="hint extras">${icon('sparkle')} מצאתי גם: ${extras.join(' · ')}. הכל יופיע בדף האירוע.</p>` : ''}
     <label class="fld"><span>הערות</span><textarea data-f="notes" rows="2" placeholder="משהו חשוב לזכור?">${esc(e.notes)}</textarea></label>
     <button class="btn big" data-act="ev-save">${draft.id ? 'שמירה' : 'שמור אירוע'}</button>`;
 }
+
+// No material found for a test.
+const NO_MAT = 'שימו לב, לא זיהיתי שיש למבחן הזה חומרי לימוד. רוצים להכניס אותם ידנית? אפשר גם מאוחר יותר, מדף המבחן. כשתכניסו חומרי לימוד, אעזור לכם לבנות תכנית לימוד.';
+const NO_MAT_FORM = 'שימו לב, לא זיהיתי שיש למבחן הזה חומרי לימוד. אפשר להדביק כאן את רשימת הנושאים או העמודים, או לשמור עכשיו ולהוסיף אותם מאוחר יותר, מדף המבחן. כשתכניסו חומרי לימוד, אעזור לכם לבנות תכנית לימוד.';
 
 // "21 עמודים ו-14 מילים." — countable material, in words.
 function amountText(m) {
@@ -745,6 +749,7 @@ function eventPage(p) {
   const extracted = e.type === 'test' || e.items?.length;
   const units = e.planned || !extracted ? [] : makeUnits(e, k.grade).filter(u => u.kind === 'work');
   const amount = e.type === 'test' && !e.planned ? measure(e) : null;
+  const noMat = e.type === 'test' && !makeUnits(e, k.grade).length;
   const preText = amount ? `${amountText(amount)} אפרוס אותם על פני הימים שנשארו עד המבחן, וביום שלפניו נעשה חזרה. כשתהיו מוכנים, לחצו על "בנה לי תכנית לימוד".`
     : e.type === 'test' ? 'ככה אני ממליץ לחלק את חומרי הלימוד. אפשר להוסיף, לשנות או למחוק נושאים. כשתסיימו, לחצו על הכפתור "בנה לי תכנית לימוד".'
     : 'אלה המשימות שחילצתי מהמידע. אתם יכולים להוסיף או לבטל משימות. כשתסיימו, לחצו על הכפתור "בנה לי תכנית לימוד".';
@@ -758,8 +763,10 @@ function eventPage(p) {
     <div class="wrap">
       <section class="card plan">
         <div class="plan-head"><h2>תכנית לימוד</h2>
-          ${canEdit && e.planned ? `<button class="btn small ${editPlan ? '' : 'ghost'}" data-act="edit-plan">${editPlan ? `${icon('check')} סיימתי` : `${icon('edit')} עריכה`}</button>` : ''}</div>
-        ${!e.planned ? (upcoming ? (isParent() ? `<p class="rest">עוד לא נבנתה תכנית.</p>` : `<p>${units.length ? preText : planText}</p>
+          ${canEdit && e.planned && !noMat ? `<button class="btn small ${editPlan ? '' : 'ghost'}" data-act="edit-plan">${editPlan ? `${icon('check')} סיימתי` : `${icon('edit')} עריכה`}</button>` : ''}</div>
+        ${noMat && upcoming ? (isParent() ? `<p class="rest">עוד אין חומרי לימוד למבחן הזה.</p>` : `<div class="no-mat">${MASCOT('m-sug')}<p>${NO_MAT}</p></div>
+          <button class="btn big wide" data-act="edit-ev" data-id="${esc(e.id)}">${icon('edit')} להכניס חומרי לימוד</button>
+          <button class="btn link wide" data-act="tab" data-v="home">אחר כך</button>`) : !e.planned ? (upcoming ? (isParent() ? `<p class="rest">עוד לא נבנתה תכנית.</p>` : `<p>${units.length ? preText : planText}</p>
           ${amount ? `<ul class="units">${summarize(units).map(u => `<li>${unitBody(u)}</li>`).join('')}</ul>` : units.length ? `<ol class="units edit">${units.map(u => unitRow(u, e, true)).join('')}</ol>
           <button class="btn link" data-act="unit-add" data-id="${esc(e.id)}">${icon('plus')} הוספת משימה</button>` : ''}
           <p class="qh">${icon('bell')} כל משימה היא רבע שעה. אחריה כדאי לקחת הפסקה.</p>
@@ -1232,7 +1239,7 @@ const actions = {
     }
     (draft.files || []).forEach(f => delFile(f.id));
     save(); draft = null;
-    toast(`נוספו ${picked.length} אירועים! נכנסים לכל אחד ובונים לו תכנית`, 4500);
+    toast(`נוספו ${picked.length} אירועים! כשיגיעו חומרי הלימוד, מוסיפים אותם בדף של כל מבחן`, 4500);
     go('home', {}, true);
   },
   'parts-edit': () => {
