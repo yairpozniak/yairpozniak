@@ -158,7 +158,6 @@ export function makeUnits(ev, grade) {
 
 // A test's material is studied in one "study unit" a day: its pieces are grouped by day.
 // A unit's seq lists its pieces ("d:0,1,2"), so checking it off marks all of them as done.
-const TEST_WINDOW = 14;   // start at most two weeks before the test
 // How many pieces of material (a topic, ~4 pages, 5 words, 5 exercises) fit in one day's unit.
 const PER_DAY = { 3: 2, 4: 2, 5: 2, 6: 3, 7: 3, 8: 3, 9: 4 };
 const pieceSeqs = seq => (String(seq).startsWith('d:') ? String(seq).slice(2).split(',') : [String(seq)]);
@@ -239,7 +238,7 @@ export function schedule({ grade, blocked = [], events, tasks, today }) {
       // Group the pieces into one study unit a day, over the last two weeks before the test.
       const pieces = work.filter(u => u.kind === 'work');
       const extra = work.filter(u => u.kind !== 'work');
-      const win = days.slice(-TEST_WINDOW);
+      const win = days; // from today: the nearest test still gets the free days first
       // Countable material (pages, words, exercises) is spread over all the days left; topics go a few a day.
       const fine = pieces.length && pieces.every(u => u.fine);
       const n = Math.min(win.length, fine ? pieces.length : Math.ceil(pieces.length / PER_DAY[g(grade)]));

@@ -6,7 +6,7 @@ import * as sync from './sync.js';
 import { icon, LOGO, MASCOT } from './icons.js';
 import { analyze, splitEvents } from './parse.js';
 import { extractFile } from './extract.js';
-const APP_VERSION = '0.13.1';
+const APP_VERSION = '0.13.2';
 import { APP_NAME, TYPES, SUBJECTS, SUBJECTS_MIDDLE, extraColor, THEMES, GRADES, CHEERS, DONE_CHEERS, pick } from './content.js';
 
 const S = load();
@@ -238,7 +238,7 @@ function guideSlides() {
     [`<div class="g-art" style="--g:#7552e6">${icon('sparkle')}</div>`, 'בונים תכנית', 'בלחיצה אחת אני מחלק את החומר למשימות קטנות על פני הימים שנשארו. לפני מבחן אני תמיד משאיר יום לחזרה.'],
     [`<div class="g-art" style="--g:#0e8fb8">${icon('bell')}</div>`, 'רבע שעה בכל פעם', QH_TEXT()],
     [`<div class="g-art" style="--g:#0fa08c">${icon('check')}</div>`, 'מסמנים V כל יום', 'בכל יום מחכות המשימות של היום. מסמנים V על מה שעשיתם, ואני מזכיר בשעה שבוחרים מה מחכה היום.'],
-    [`<div class="g-art" style="--g:#ee7d0e">${icon('calendar')}</div>`, 'לוח שנה ומערכת', 'בלוח השנה רואים את כל המבחנים וההגשות, ובמערכת השעות רואים מה יש מחר, כדי לארוז את התיק.'],
+    [`<div class="g-art" style="--g:#ee7d0e">${icon('calendar')}</div>`, 'לוח שנה ומערכת', 'בלוח השנה רואים את כל המבחנים וההגשות. יש יום שאי אפשר ללמוד בו? בטאב <b>לוח שנה</b> מקישים על היום ובוחרים "ביום הזה אני לא לומד", ואני מסדר את התכנית מחדש. במערכת השעות רואים מה יש מחר, כדי לארוז את התיק.'],
     [`<div class="g-art" style="--g:#e5397a">${icon('key')}</div>`, 'קוד המשפחה', 'כשהילד נרשם, הוא מקבל <b>קוד משפחה</b> של 6 ספרות. הקוד מופיע במסך הבית. ההורים (ואחים) מתקינים את תכנוני בטלפון שלהם, בוחרים "אני הורה" ומקלידים את הקוד, ואז רואים את התכנית. את התכנית עצמה מנהלים הילדים.'],
     ...installSlide(),
   ];
@@ -260,7 +260,7 @@ function guideSlides() {
     [art('sparkle', '#7552e6'), 'בונים תכנית', `לוחצים "בנה לי תכנית לימוד", ואני מחלק את החומר למשימות קטנות על פני הימים שנשארו. לפני מבחן אני תמיד משאיר יום לחזרה.`],
     [art('bell', '#0e8fb8'), 'רבע שעה בכל פעם', QH_TEXT(k?.grade)],
     [art('check', '#0fa08c'), 'מסמנים V', `כל יום מחכות לך המשימות בכרטיס "היום שלי". סיימת? מסמנים V וחוגגים! מחליקים את הכרטיס לצדדים כדי לראות מה יש מחר.`],
-    [art('calendar', '#ee7d0e'), 'לוח שנה וימים חופשיים', `בלוח השנה רואים את כל החודש. יש יום שבו ${G('אתה לא יכול', 'את לא יכולה')} ללמוד? מקישים עליו ומסמנים אותו כחופשי, ואני מסדר את התכנית מחדש.`],
+    [art('calendar', '#ee7d0e'), 'לוח שנה וימים חופשיים', `בלוח השנה רואים את כל החודש. יש יום שבו ${G('אתה לא יכול', 'את לא יכולה')} ללמוד? בטאב <b>לוח שנה</b> למטה, מקישים על היום ובוחרים "ביום הזה אני לא ${G('לומד', 'לומדת')}". אני אסדר את התכנית מחדש, בלי משימות ביום הזה.`],
     [art('table', '#16a34a'), 'מערכת שעות', `בטאב "מערכת" ממלאים פעם אחת את מערכת השעות, ואז בכל ערב אני מזכיר מה יש מחר, כדי שיהיה קל לארוז את התיק.`],
     [art('bell', '#e5397a'), 'תזכורות', `בהגדרות מפעילים תזכורות ובוחרים שעה, ואני אזכיר לך מה מחכה לך היום.`],
     [art('key', '#c2410c'), 'קוד המשפחה', `${S.familyCode ? `קוד המשפחה שלך הוא <b dir="ltr">${esc(S.familyCode)}</b>. ` : ''}הוא מופיע במסך הבית. ההורים מתקינים את תכנוני בטלפון שלהם, בוחרים "אני הורה" ומקלידים את הקוד, ואז הם רואים את התכנית שלך. לחיצה על "שליחה" שולחת להם אותו בוואטסאפ.`],
@@ -598,6 +598,9 @@ function detailsHTML() {
     <button class="btn big" data-act="ev-save">${draft.id ? 'שמירה' : 'שמור אירוע'}</button>`;
 }
 
+// Where days off are marked.
+const OFF_HOW = () => `בטאב "לוח שנה" למטה מקישים על היום ובוחרים "ביום הזה אני לא ${G('לומד', 'לומדת')}"`;
+
 // No material found for a test.
 const NO_MAT = 'שימו לב, לא זיהיתי שיש למבחן הזה חומרי לימוד. רוצים להכניס אותם ידנית? אפשר גם מאוחר יותר, מדף המבחן. כשתכניסו חומרי לימוד, אעזור לכם לבנות תכנית לימוד.';
 const NO_MAT_FORM = 'שימו לב, לא זיהיתי שיש למבחן הזה חומרי לימוד. אפשר להדביק כאן את רשימת הנושאים או העמודים, או לשמור עכשיו ולהוסיף אותם מאוחר יותר, מדף המבחן. כשתכניסו חומרי לימוד, אעזור לכם לבנות תכנית לימוד.';
@@ -770,6 +773,7 @@ function eventPage(p) {
           ${amount ? `<ul class="units">${summarize(units).map(u => `<li>${unitBody(u)}</li>`).join('')}</ul>` : units.length ? `<ol class="units edit">${units.map(u => unitRow(u, e, true)).join('')}</ol>
           <button class="btn link" data-act="unit-add" data-id="${esc(e.id)}">${icon('plus')} הוספת משימה</button>` : ''}
           <p class="qh">${icon('bell')} כל משימה היא רבע שעה. אחריה כדאי לקחת הפסקה.</p>
+          <p class="qh">${icon('moon')} יש יום שאי אפשר ללמוד בו? ${OFF_HOW()}, ואסדר את התכנית מחדש.</p>
           <button class="btn big wide" data-act="build" data-id="${esc(e.id)}">${icon('sparkle')} בנה לי תכנית לימוד</button>`) : `<p class="rest">האירוע כבר עבר.</p>`) : `
           <div class="plan-sum"><span class="bar big"><i style="width:${tasks.length ? Math.round((done / tasks.length) * 100) : 0}%"></i></span>
           <p><b>${done}</b> מתוך <b>${tasks.length}</b> משימות הושלמו</p></div>
@@ -777,6 +781,7 @@ function eventPage(p) {
           ${editing && e.type === 'test' ? `<p class="sub">הנושאים במבחן. אפשר לשנות, למחוק ולהוסיף, והתכנית תסתדר מחדש:</p><ol class="units edit">${ensureUnits(e).map(u => unitRow(u, e, true)).join('')}</ol>` : ''}
           ${Object.entries(byDate).map(([d, list]) => `<div class="pday ${d === D.today() ? 'is-today' : ''} ${d < D.today() ? 'is-past' : ''}"><h3>${Math.abs(D.diffDays(D.today(), d)) <= 1 ? D.relDays(d) + ' · ' : ''}יום ${D.DAYS[D.weekday(d)]} ${D.fmtShort(d)}</h3>${list.map(t => editing && !t.done && t.kind === 'work' && !t.items ? unitRow(t, e, false) : taskRow(t, false, true)).join('')}</div>`).join('')}
           ${editing ? `<button class="btn link" data-act="unit-add" data-id="${esc(e.id)}">${icon('plus')} הוספת משימה</button>` : ''}
+          ${canEdit ? `<p class="qh">${icon('moon')} יש יום שאי אפשר ללמוד בו? ${OFF_HOW()}, ואסדר את התכנית מחדש.</p>` : ''}
           ${canEdit && !editing ? `<button class="btn big wide" data-act="plan-ok">${icon('check')} אישור</button>` : ''}`}
       </section>
       ${e.tips?.length ? `<section class="card tips"><h2>${icon('sparkle')} טיפים מהמורה</h2><ul>${e.tips.map(t => `<li>${esc(t)}</li>`).join('')}</ul></section>` : ''}
@@ -856,7 +861,7 @@ function settings() {
       <section class="card">
         <h2>${icon('moon')} הימים החופשיים שלי</h2>
         ${offDays.length ? `<div class="chips">${offDays.map(d => `<button class="chip" data-act="toggle-off" data-d="${d}" aria-pressed="true">${D.DAYS_SHORT[D.weekday(d)]} ${D.fmtShort(d)} ${icon('x')}</button>`).join('')}</div>` : `<p class="rest">אין ימים חופשיים מסומנים.</p>`}
-        <p class="note">מסמנים יום חופשי בלוח השנה: מקישים על היום ובוחרים "ביום הזה אני לא ${G('לומד', 'לומדת')}".</p>
+        <p class="note">מסמנים יום חופשי ${OFF_HOW()}.</p>
       </section>` : ''}
       <section class="card">
         <h2>${icon('sparkle')} איך משתמשים בתכנוני?</h2>
