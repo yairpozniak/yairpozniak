@@ -1,12 +1,12 @@
 import * as D from './dates.js';
 import { hebDate, hebDay, holidaysOn, isSchoolOff } from './holidays.js';
-import { schedule, makeUnits, buildUnits, dayOffWarnings, DAILY_CAP } from './planner.js';
+import { schedule, makeUnits, buildUnits, dayOffWarnings, DAILY_CAP, SESSIONS_TIP, summarize, measure } from './planner.js';
 import { load, save, reset, uid, newFamilyCode, putFile, getFile, delFile, shrinkImage, onSave } from './store.js';
 import * as sync from './sync.js';
 import { icon, LOGO, MASCOT } from './icons.js';
 import { analyze } from './parse.js';
 import { extractFile } from './extract.js';
-const APP_VERSION = '0.11.1';
+const APP_VERSION = '0.12.0';
 import { APP_NAME, TYPES, SUBJECTS, SUBJECTS_MIDDLE, extraColor, THEMES, GRADES, CHEERS, DONE_CHEERS, pick } from './content.js';
 
 const S = load();
@@ -229,11 +229,14 @@ function installSlide() {
   if (isInstalled()) return [];
   return [[`<div class="g-art" style="--g:#2f6f86">${icon('phone')}</div>`, 'מתקינים במסך הבית', `ככה תכנוני ייפתח כמו כל אפליקציה, בלי לחפש את הקישור${isIOS() ? ', והתזכורות יוכלו לעבוד' : ''}.<span class="g-install">${installSteps()}</span>`]];
 }
+// The quarter-hour rule, for the guide.
+const QH_TEXT = grade => `כל משימה היא רבע שעה. אחריה כדאי לקחת הפסקה, ואפשר לחזור לעוד רבע שעה בהמשך היום.<br><b>${grade ? `כלל אצבע לכיתה ${GRADES.find(x => x[0] === grade)?.[1]}: ${SESSIONS_TIP[grade]}.` : 'כלל אצבע: בכיתה ד׳ רבע שעה ביום, בכיתה ה׳ פעמיים, ומכיתה ו׳ שלוש פעמים ויותר, לפי הצורך.'}</b>`;
 function guideSlides() {
   if (!S.me) return [
     [MASCOT('g-mascot'), 'היי, אני תכנוני!', 'אני עוזר לתכנן את הלמידה לקראת מבחנים, עבודות וקריאת ספרים, צעד קטן כל יום. ככה זה עובד:'],
     [`<div class="g-art" style="--g:#2f6ff0">${icon('plus')}</div>`, 'מוסיפים אירוע', 'לוחצים על ה-+ ומדביקים את ההודעה מהמורה, או מצרפים צילום או קובץ. אני קורא אותה וממלא את הפרטים: מה, באיזה מקצוע ומתי.'],
     [`<div class="g-art" style="--g:#7552e6">${icon('sparkle')}</div>`, 'בונים תכנית', 'בלחיצה אחת אני מחלק את החומר למשימות קטנות על פני הימים שנשארו. לפני מבחן אני תמיד משאיר יום לחזרה.'],
+    [`<div class="g-art" style="--g:#0e8fb8">${icon('bell')}</div>`, 'רבע שעה בכל פעם', QH_TEXT()],
     [`<div class="g-art" style="--g:#0fa08c">${icon('check')}</div>`, 'מסמנים V כל יום', 'בכל יום מחכות המשימות של היום. מסמנים V על מה שעשיתם, ואני מזכיר בשעה שבוחרים מה מחכה היום.'],
     [`<div class="g-art" style="--g:#ee7d0e">${icon('calendar')}</div>`, 'לוח שנה ומערכת', 'בלוח השנה רואים את כל המבחנים וההגשות, ובמערכת השעות רואים מה יש מחר, כדי לארוז את התיק.'],
     [`<div class="g-art" style="--g:#e5397a">${icon('user')}</div>`, 'גם להורים', 'ההורים נכנסים עם קוד המשפחה ורואים את התכנית. את התכנית עצמה מנהלים הילדים.'],
@@ -254,6 +257,7 @@ function guideSlides() {
     [MASCOT('g-mascot'), `${n ? `היי ${esc(n)}, ` : ''}אני תכנוני!`, `אני אעזור לך להתכונן למבחנים, לעבודות ולקריאת ספרים, צעד קטן כל יום. ככה זה עובד:`],
     [art('plus', '#2f6ff0'), 'מוסיפים אירוע', `לוחצים על ה-+ למטה ומדביקים את ההודעה מהמורה, או מצרפים צילום או קובץ. אני קורא אותה וממלא את הפרטים: מה, באיזה מקצוע ומתי.`],
     [art('sparkle', '#7552e6'), 'בונים תכנית', `לוחצים "בנה לי תכנית לימוד", ואני מחלק את החומר למשימות קטנות על פני הימים שנשארו. לפני מבחן אני תמיד משאיר יום לחזרה.`],
+    [art('bell', '#0e8fb8'), 'רבע שעה בכל פעם', QH_TEXT(k?.grade)],
     [art('check', '#0fa08c'), 'מסמנים V', `כל יום מחכות לך המשימות בכרטיס "היום שלי". סיימת? מסמנים V וחוגגים! מחליקים את הכרטיס לצדדים כדי לראות מה יש מחר.`],
     [art('calendar', '#ee7d0e'), 'לוח שנה וימים חופשיים', `בלוח השנה רואים את כל החודש. יש יום שבו ${G('אתה לא יכול', 'את לא יכולה')} ללמוד? מקישים עליו ומסמנים אותו כחופשי, ואני מסדר את התכנית מחדש.`],
     [art('table', '#16a34a'), 'מערכת שעות', `בטאב "מערכת" ממלאים פעם אחת את מערכת השעות, ואז בכל ערב אני מזכיר מה יש מחר, כדי שיהיה קל לארוז את התיק.`],
@@ -340,10 +344,12 @@ function home() {
         ${schoolLine(k, day, t0)}
         ${dayEvents.map(e => `<button class="day-ev" data-act="open-ev" data-id="${esc(e.id)}" style="--s:${subjectColor(k, e.subject)}">${icon(TYPES[e.type].icon)} ${day === t0 ? 'היום' : 'ביום הזה'}: <b>${esc(e.title)}</b></button>`).join('')}
         ${firstEv && new Set(openToday.map(t => t.eventId)).size > 1 ? `<p class="tip-today">${icon('sparkle')} כדאי להתחיל ב<b>${esc(firstEv.title)}</b>, כי ${{ test: 'המבחן', reading: 'הקריאה צריכה להסתיים', project: 'ההגשה', presentation: 'הפרזנטציה' }[firstEv.type]} ${D.relDays(firstEv.date)}.</p>` : ''}
+        ${todays.length && day === t0 && !isParent() ? `<p class="qh">${icon('bell')} כל משימה היא רבע שעה. אחריה כדאי לקחת הפסקה, ואפשר לחזור למשימה נוספת בהמשך היום.</p>` : ''}
         ${todays.length ? todays.map(t => taskRow(t, true)).join('') :
           `<p class="rest">${off ? 'יום חופשי. תהנו!' : day !== t0 ? (day < t0 ? 'לא היו משימות ביום הזה.' : 'אין משימות ביום הזה.') : upcoming.some(e => e.planned) ? 'אין משימות להיום. זמן לנוח!' : isParent() ? 'אין משימות להיום.' : 'אין משימות להיום. כשתבנה תכנית לימוד, המשימות יופיעו כאן.'}</p>`}
         ${day !== t0 ? `<button class="btn link center" data-act="hday" data-v="0">חזרה להיום</button>` : `<p class="swipe-hint">אפשר להחליק כדי לראות את מחר</p>`}
       </section>
+      ${!isParent() && ttEmpty(k) ? `<button class="card tt-nudge" data-act="tab" data-v="timetable">${icon('table')}<span><b>עוד לא מילאת מערכת שעות</b><small>כמה דקות, פעם אחת, ואז אזכיר מה יש מחר.</small></span>${icon('left')}</button>` : ''}
       ${miss.length ? `<section class="card missed">
         <h2>${icon('warn')} ${miss.length === 1 ? 'משימה אחת מחכה' : `${miss.length} משימות מחכות`} מהימים הקודמים</h2>
         ${!isParent() && S.dismissedMissed !== t0 ? `<p>לא הספקת? זה קורה! לפרוס את מה שנשאר על הימים הבאים?</p>
@@ -379,7 +385,8 @@ function schoolLine(k, day, t0) {
   const when = day === t0 ? 'מחר' : `ביום ${D.DAYS[wd]}`;
   return `<button class="school-next" data-act="tab" data-v="timetable">${icon('bag')}<span><b>${when} יש ${who}:</b> ${list.map(n => `<i style="--s:${ttColor(k, n)}">${esc(n)}</i>`).join('')}</span></button>`;
 }
-function timetable() {
+const ttEmpty = k => ![0, 1, 2, 3, 4, 5].some(d => ttDay(k, d).some(Boolean));
+function timetable(p = {}) {
   const k = kid();
   const head = `<header class="top"><h1>מערכת שעות</h1>${kidSwitcher(true)}</header>`;
   if (!k) return `${head}<div class="wrap">${kidSwitcher(false)}</div>`;
@@ -396,10 +403,23 @@ function timetable() {
       return `<button class="tt-cell ${n ? 'full' : ''} ${d === wd ? 'now' : ''}" ${n ? `style="--s:${ttColor(k, n)}"` : ''} ${edit ? `data-act="tt-cell" data-d="${d}" data-i="${i}"` : 'disabled'} aria-label="יום ${D.DAYS[d]}, שיעור ${i + 1}${n ? `: ${esc(n)}` : ''}">${n ? esc(n) : edit ? '+' : ''}</button>`;
     }).join('');
   }
+  const intro = edit && (p.first || !longest) ? `<section class="card tt-intro">
+      <h2>${icon('table')} ${p.first ? 'צעד ראשון: ' : ''}מערכת השעות</h2>
+      <p>בואו נמלא את מערכת השעות של בית הספר. עושים את זה רק פעם אחת, ואז בכל יום אזכיר מה יש מחר, כדי שיהיה קל לארוז את התיק.</p>
+      <ol>
+        <li>לוחצים על המשבצת של השיעור הראשון ביום ראשון.</li>
+        <li>בוחרים את המקצוע. אחרי כל בחירה אני עובר לבד לשיעור הבא.</li>
+        <li>אין שיעור בשעה הזאת? בוחרים "אין שיעור". מקצוע שלא ברשימה? "+ מקצוע".</li>
+        <li>בסוף היום לוחצים "סיימתי", ועוברים ליום הבא.</li>
+      </ol>
+      ${p.first ? `<button class="btn link" data-act="tab" data-v="home">אמלא אחר כך</button>` : ''}
+    </section>` : '';
   return `${head}<div class="wrap">
     ${kidSwitcher(false)}
+    ${intro}
     <section class="card tt-card"><div class="tt">${grid}</div></section>
     ${edit ? `<p class="hint center">${longest ? 'לוחצים על משבצת כדי לשנות אותה.' : 'לוחצים על משבצת ובוחרים מקצוע. אחרי כל בחירה עוברים לבד לשיעור הבא.'}</p>` : ''}
+    ${edit && p.first && longest ? `<button class="btn big wide" data-act="tab" data-v="home">${icon('check')} סיימתי, למסך הבית</button>` : ''}
   </div>`;
 }
 function ttSheet(d, i) {
@@ -552,13 +572,20 @@ function detailsHTML() {
       <div class="chips">${chip('fpick', 'effort', 'S', 'קצרה · שעה', e.effort === 'S')}${chip('fpick', 'effort', 'M', 'בינונית · שעתיים', e.effort === 'M')}${chip('fpick', 'effort', 'L', 'גדולה · 4 שעות', e.effort === 'L')}${chip('fpick', 'effort', 'C', 'אחר', e.effort === 'C')}</div>
       ${e.effort === 'C' ? `<label class="inline"><input data-f="hours" value="${esc(e.hours)}" inputmode="decimal" class="num"> שעות בסך הכל</label>` : ''}</div>` : ''}
     ${e.type === 'test' ? `<section class="fld plan-preview"><span>מה ללמוד</span>
-      ${hasInput && (e.items?.length || e.words?.length || e.pages?.length || e.exercises?.length || e.topics?.length) ? `<ol class="units">${units.map(u => `<li>${unitBody(u)}</li>`).join('')}</ol>
-        <small class="hint">כל שורה היא משימה אחת. בסוף יש גם יום חזרה. אחרי השמירה אפשר לשנות, למחוק ולהוסיף משימות.</small>` :
+      ${hasInput && (e.items?.length || e.words?.length || e.pages?.length || e.exercises?.length || e.topics?.length) ? (measure(e) ? `<ol class="units">${summarize(units).map(u => `<li>${unitBody(u)}</li>`).join('')}</ol>
+        <small class="hint">${amountText(measure(e))} אפרוס אותם על פני הימים שנשארו עד המבחן, וביום שלפניו נעשה חזרה.</small>` : `<small class="hint rec">ככה אני ממליץ לחלק את חומרי הלימוד:</small><ol class="units">${units.map(u => `<li>${unitBody(u)}</li>`).join('')}</ol>
+        <small class="hint">בכל יום נלמד כמה נושאים, ובסוף יש יום חזרה. אחרי השמירה אפשר לשנות, למחוק ולהוסיף נושאים.</small>`) :
         `<small class="hint">${hasInput ? 'לא מצאתי רשימת נושאים או עמודים, אז תהיה משימה אחת של לימוד וחזרה. אחרי השמירה אפשר לשנות ולהוסיף משימות.' : `כשתדביק${G('', 'י')} את ההודעה או תצרפ${G('', 'י')} קובץ, אבנה מזה את רשימת המשימות.`}</small>`}
       </section>` : ''}
     ${extras.length ? `<p class="hint extras">${icon('sparkle')} מצאתי גם: ${extras.join(' · ')}. הכל יופיע בדף האירוע.</p>` : ''}
     <label class="fld"><span>הערות</span><textarea data-f="notes" rows="2" placeholder="משהו חשוב לזכור?">${esc(e.notes)}</textarea></label>
     <button class="btn big" data-act="ev-save">${draft.id ? 'שמירה' : 'שמור אירוע'}</button>`;
+}
+
+// "21 עמודים ו-14 מילים." — countable material, in words.
+function amountText(m) {
+  const parts = [m.pages && (m.pages === 1 ? 'עמוד אחד' : `${m.pages} עמודים`), m.words && `${m.words} מילים`, m.exercises && `${m.exercises} תרגילים`].filter(Boolean);
+  return parts.length ? `יש כאן ${parts.join(' ו-')}.` : '';
 }
 
 // A project's parts: found in the teacher's text, or written by the kid, one line a part.
@@ -699,6 +726,10 @@ function eventPage(p) {
   }[e.type];
   const extracted = e.type === 'test' || e.items?.length;
   const units = e.planned || !extracted ? [] : makeUnits(e, k.grade).filter(u => u.kind === 'work');
+  const amount = e.type === 'test' && !e.planned ? measure(e) : null;
+  const preText = amount ? `${amountText(amount)} אפרוס אותם על פני הימים שנשארו עד המבחן, וביום שלפניו נעשה חזרה. כשתהיו מוכנים, לחצו על "בנה לי תכנית לימוד".`
+    : e.type === 'test' ? 'ככה אני ממליץ לחלק את חומרי הלימוד. אפשר להוסיף, לשנות או למחוק נושאים. כשתסיימו, לחצו על הכפתור "בנה לי תכנית לימוד".'
+    : 'אלה המשימות שחילצתי מהמידע. אתם יכולים להוסיף או לבטל משימות. כשתסיימו, לחצו על הכפתור "בנה לי תכנית לימוד".';
   return `<header class="top ev-top" style="--s:${col}"><div class="top-row">
       <button class="icon-btn" data-act="back" aria-label="חזרה">${icon('back')}</button>
       <span class="ev-type">${icon(TYPES[e.type].icon)} ${TYPES[e.type].label} · ${esc(e.subject)}</span>
@@ -710,9 +741,10 @@ function eventPage(p) {
       <section class="card plan">
         <div class="plan-head"><h2>תכנית לימוד</h2>
           ${canEdit && e.planned ? `<button class="btn small ${editPlan ? '' : 'ghost'}" data-act="edit-plan">${editPlan ? `${icon('check')} סיימתי` : `${icon('edit')} עריכה`}</button>` : ''}</div>
-        ${!e.planned ? (upcoming ? (isParent() ? `<p class="rest">עוד לא נבנתה תכנית.</p>` : `<p>${units.length ? 'אלה המשימות שחילצתי מהמידע. אתם יכולים להוסיף או לבטל משימות. כשתסיימו, לחצו על הכפתור "בנה לי תכנית לימוד".' : planText}</p>
-          ${units.length ? `<ol class="units edit">${units.map(u => unitRow(u, e, true)).join('')}</ol>
+        ${!e.planned ? (upcoming ? (isParent() ? `<p class="rest">עוד לא נבנתה תכנית.</p>` : `<p>${units.length ? preText : planText}</p>
+          ${amount ? `<ul class="units">${summarize(units).map(u => `<li>${unitBody(u)}</li>`).join('')}</ul>` : units.length ? `<ol class="units edit">${units.map(u => unitRow(u, e, true)).join('')}</ol>
           <button class="btn link" data-act="unit-add" data-id="${esc(e.id)}">${icon('plus')} הוספת משימה</button>` : ''}
+          <p class="qh">${icon('bell')} כל משימה היא רבע שעה. אחריה כדאי לקחת הפסקה.</p>
           <button class="btn big wide" data-act="build" data-id="${esc(e.id)}">${icon('sparkle')} בנה לי תכנית לימוד</button>`) : `<p class="rest">האירוע כבר עבר.</p>`) : `
           <div class="plan-sum"><span class="bar big"><i style="width:${tasks.length ? Math.round((done / tasks.length) * 100) : 0}%"></i></span>
           <p><b>${done}</b> מתוך <b>${tasks.length}</b> משימות הושלמו</p></div>
@@ -787,7 +819,7 @@ function settings() {
         <label class="fld"><span>שם</span><input id="s-name" value="${esc(k.name)}" maxlength="20"></label>
         <div class="fld"><span>אני</span><div class="chips">${chip('kset', 'gender', 'm', 'בן', k.gender === 'm')}${chip('kset', 'gender', 'f', 'בת', k.gender === 'f')}</div></div>
         <div class="fld"><span>כיתה</span><div class="chips">${GRADES.map(([g, l]) => chip('kset', 'grade', g, l, k.grade === g)).join('')}</div>
-          <small class="hint">בכיתה ${GRADES.find(x => x[0] === k.grade)?.[1]}: עד ${DAILY_CAP[k.grade]} ${DAILY_CAP[k.grade] === 1 ? 'משימה' : 'משימות'} לימוד ביום.</small></div>
+          <small class="hint">כל משימה היא רבע שעה, ואחריה הפסקה. כלל אצבע לכיתה ${GRADES.find(x => x[0] === k.grade)?.[1]}: ${SESSIONS_TIP[k.grade] || SESSIONS_TIP[4]}.</small></div>
         <div class="fld"><span>הצבע שלי</span><div class="chips">${Object.entries(THEMES).map(([key, t]) => chip('kset', 'theme', key, `<i class="sw" style="background:${t.c}"></i>${t.name}`, k.theme === key)).join('')}</div></div>
       </section>
       <section class="card form">
@@ -930,7 +962,7 @@ const actions = {
     save(); draft = null;
     sync.markMine(id); sync.start();
     splash(true);
-    go(startView(), {}, true);
+    go('timetable', { first: 1 }, true);
   },
   'onb-parent-save': async () => {
     const name = $('#f-name').value.trim();

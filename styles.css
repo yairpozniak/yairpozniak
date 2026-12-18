@@ -476,3 +476,15 @@ html, body { overflow-x: clip; }
 .ocr-tip > .ic { flex: none; width: 20px; height: 20px; color: #e0a100; margin-top: 2px; }
 .ocr-tip ol { margin: 6px 0 0; padding-inline-start: 18px; }
 .ocr-tip li { margin: 2px 0; }
+
+/* ---------- quarter-hour note, timetable first step ---------- */
+.qh { display: flex; gap: 8px; align-items: flex-start; margin: 6px 0 10px; padding: 8px 12px; border-radius: 12px; background: var(--tint); color: var(--mute); font-size: 13.5px; line-height: 1.45; }
+.qh .ic { flex: none; width: 16px; height: 16px; margin-top: 2px; color: var(--c); }
+.hint.rec { display: block; margin-bottom: 4px; color: var(--ink, inherit); font-weight: 700; font-size: 14px; }
+.tt-intro ol { margin: 8px 0 4px; padding-inline-start: 20px; line-height: 1.6; }
+.tt-intro p { margin: 6px 0; }
+.tt-nudge { display: flex; align-items: center; gap: 12px; width: 100%; text-align: start; font: inherit; color: inherit; cursor: pointer; border: 1.5px dashed color-mix(in srgb, var(--c) 45%, var(--line)); }
+.tt-nudge > .ic:first-child { width: 26px; height: 26px; color: var(--c); flex: none; }
+.tt-nudge span { display: flex; flex-direction: column; gap: 2px; flex: 1; }
+.tt-nudge small { color: var(--mute); }
+.tt-nudge > .ic:last-child { width: 18px; height: 18px; color: var(--mute); }

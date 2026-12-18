@@ -3,10 +3,13 @@
 import { addDays } from './dates.js';
 
 // Tasks per day, by grade (3 = ג׳ ... 9 = ט׳)
-export const DAILY_CAP = { 3: 1, 4: 2, 5: 2, 6: 4, 7: 4, 8: 5, 9: 5 };
+export const DAILY_CAP = { 3: 1, 4: 1, 5: 2, 6: 4, 7: 4, 8: 5, 9: 5 };
+// The rule of thumb shown to kids: how many 15-minute sessions a day.
+export const SESSIONS_TIP = { 3: 'רבע שעה ביום', 4: 'רבע שעה ביום', 5: 'פעמיים רבע שעה ביום', 6: 'שלוש פעמים רבע שעה ביום, ויותר לפי הצורך', 7: 'שלוש פעמים רבע שעה ביום, ויותר לפי הצורך', 8: 'שלוש פעמים רבע שעה ביום, ויותר לפי הצורך', 9: 'שלוש פעמים רבע שעה ביום, ויותר לפי הצורך' };
 // How much fits in one session for a test: pages to study / exercises to solve
 // Without topics, a test's material is split into tasks of this size
-const PAGES_PER = 4, WORDS_PER = 5, EX_PER = 5;
+// Fine portions, so pages, words and exercises can be spread evenly over the days left.
+const PAGES_PER = 2, WORDS_PER = 3, EX_PER = 3;
 // Pages of reading per session
 const READ_RATE = { 3: 4, 4: 6, 5: 8, 6: 10, 7: 12, 8: 15, 9: 15 };
 // Review sessions on the day before a test
@@ -29,6 +32,41 @@ const pageList = list => {
   return out.join(', ');
 };
 
+const pageText = (verb, label, pages) => (verb ? `${verb} עמ׳ ${pages}${label ? ' ' + label : ''}` : label ? `${label} · עמ׳ ${pages}` : `ללמוד עמ׳ ${pages}`);
+
+/**
+ * Join fine portions into a few readable lines: "ללמוד עמ׳ 30–31" + "ללמוד עמ׳ 34" → "ללמוד עמ׳ 30–31, 34".
+ * Anything else (a topic) stays as it is.
+ */
+export function summarize(pieces) {
+  const out = [], by = {};
+  for (const u of pieces) {
+    if (!u.fine) { out.push(u); continue; }
+    const key = `${u.fine}|${u.verb || ''}|${u.label || ''}`;
+    if (!by[key]) { by[key] = { ...u, pg: [...(u.pg || [])], w: [...(u.w || [])], ex: u.ex && [...u.ex] }; out.push(by[key]); continue; }
+    const m = by[key];
+    if (u.fine === 'p') m.pg.push(...u.pg);
+    if (u.fine === 'w') m.w.push(...u.w);
+    if (u.fine === 'x') m.ex = [Math.min(m.ex[0], u.ex[0]), Math.max(m.ex[1], u.ex[1])];
+  }
+  return out.map(u => {
+    if (u.fine === 'p') return { ...u, text: pageText(u.verb, u.label, pageList([...new Set(u.pg)].sort((a, b) => a - b))) };
+    if (u.fine === 'w') return { ...u, text: `לקרוא ולהבין את המילים: ${u.w.map(w => w[0]).join(', ')}`, detail: u.w.map(w => `${w[0]} – ${w[1]}`).join(' · ') };
+    if (u.fine === 'x') return { ...u, text: `לפתור תרגילים ${range(u.ex[0], u.ex[1])}${u.label ? ' · ' + u.label : ''}` };
+    return u;
+  });
+}
+/** How much material a test has, when it's countable: { pages, words, exercises } — or null for topics. */
+export function measure(ev) {
+  const work = testWork(ev);
+  if (!work.every(u => u.fine)) return null;
+  return {
+    pages: work.reduce((s, u) => s + (u.pg?.length || 0), 0),
+    words: work.reduce((s, u) => s + (u.w?.length || 0), 0),
+    exercises: work.reduce((s, u) => s + (u.ex ? u.ex[1] - u.ex[0] + 1 : 0), 0),
+  };
+}
+
 // What to study for a test, as sessions with concrete content.
 function testWork(ev) {
   const units = [];
@@ -43,7 +81,7 @@ function testWork(ev) {
   const nw = Math.ceil(words.length / WORDS_PER);
   for (let i = 0; i < nw; i++) {
     const part = words.slice(Math.floor((i * words.length) / nw), Math.floor(((i + 1) * words.length) / nw));
-    units.push({ text: `לקרוא ולהבין את המילים: ${part.map(w => w[0]).join(', ')}`, detail: part.map(w => `${w[0]} – ${w[1]}`).join(' · ') });
+    units.push({ fine: 'w', w: part, text: `לקרוא ולהבין את המילים: ${part.map(w => w[0]).join(', ')}`, detail: part.map(w => `${w[0]} – ${w[1]}`).join(' · ') });
   }
   for (const r of ev.pages || []) {
     let nums = r.list?.length ? [...r.list] : [];
@@ -53,8 +91,8 @@ function testWork(ev) {
     for (let i = 0; i < parts; i++) {
       const part = nums.slice(Math.floor((i * nums.length) / parts), Math.floor(((i + 1) * nums.length) / parts));
       const pages = pageList(part);
-      if (r.list?.length) units.push({ text: `${r.review ? 'לחזור על' : 'ללמוד'} עמ׳ ${pages}${r.label ? ' ' + r.label : ''}` });
-      else units.push({ text: r.label ? `${r.label} · עמ׳ ${pages}` : `ללמוד עמ׳ ${pages}` });
+      const verb = r.list?.length ? (r.review ? 'לחזור על' : 'ללמוד') : '';
+      units.push({ fine: 'p', pg: part, verb, label: r.label || '', text: pageText(verb, r.label || '', pages) });
     }
   }
   for (const r of ev.exercises || []) {
@@ -62,7 +100,7 @@ function testWork(ev) {
     const parts = Math.ceil(c / EX_PER);
     for (let i = 0; i < parts; i++) {
       const a = Math.floor((i * c) / parts) + 1, b = Math.floor(((i + 1) * c) / parts);
-      units.push({ text: `לפתור תרגילים ${range(a, b)}${r.label ? ' · ' + r.label : ''}` });
+      units.push({ fine: 'x', ex: [a, b], label: r.label || '', text: `לפתור תרגילים ${range(a, b)}${r.label ? ' · ' + r.label : ''}` });
     }
   }
   if (!units.length) units.push({ text: 'ללמוד ולחזור על החומר' });
@@ -200,7 +238,9 @@ export function schedule({ grade, blocked = [], events, tasks, today }) {
       const pieces = work.filter(u => u.kind === 'work');
       const extra = work.filter(u => u.kind !== 'work');
       const win = days.slice(-TEST_WINDOW);
-      const n = Math.min(win.length, Math.ceil(pieces.length / PER_DAY[g(grade)]));
+      // Countable material (pages, words, exercises) is spread over all the days left; topics go a few a day.
+      const fine = pieces.length && pieces.every(u => u.fine);
+      const n = Math.min(win.length, fine ? pieces.length : Math.ceil(pieces.length / PER_DAY[g(grade)]));
       const doneUnits = kept.filter(t => t.eventId === ev.id && t.kind === 'work').length;
       const total = doneUnits + n;
       const slots = n ? pickSlots(n, win, load, cap) : [];
@@ -209,7 +249,7 @@ export function schedule({ grade, blocked = [], events, tasks, today }) {
         place({
           seq: 'd:' + group.map(u => u.seq).join(','), ord: i, kind: 'work',
           text: total > 1 ? `יחידת לימוד ${doneUnits + i + 1} מתוך ${total}` : 'יחידת לימוד',
-          items: group.map(u => ({ text: u.text, group: u.group || '', detail: u.detail || '', links: u.links || [] })),
+          items: summarize(group).map(u => ({ text: u.text, group: u.group || '', detail: u.detail || '', links: u.links || [] })),
         }, slots[i]);
       }
       extra.forEach(u => place(u, win[win.length - 1] || days[days.length - 1]));
