@@ -6,7 +6,7 @@ import * as sync from './sync.js';
 import { icon, LOGO, MASCOT } from './icons.js';
 import { analyze, splitEvents } from './parse.js';
 import { extractFile } from './extract.js';
-const APP_VERSION = '0.13.4';
+const APP_VERSION = '0.13.5';
 import { APP_NAME, TYPES, SUBJECTS, SUBJECTS_MIDDLE, extraColor, THEMES, GRADES, CHEERS, DONE_CHEERS, pick } from './content.js';
 
 const S = load();
@@ -204,8 +204,9 @@ function onbParent() {
     ${LOGO}
     <h1>שלום להורים!</h1>
     <p class="lead">כאן רואים את התכניות של הילדים. מי שמנהל אותן זה הם.</p>
+    <p class="note">${icon('key')} עוד אין לכם קוד? קודם נרשמים בטלפון של הילד, והקוד יופיע אצלו במסך הבית.</p>
     <label class="fld"><span>השם שלך</span><input id="f-name" maxlength="20" placeholder="למשל: אבא, אמא, יעל"></label>
-    <label class="fld"><span>קוד המשפחה</span><input id="f-code" inputmode="numeric" maxlength="6" placeholder="הקוד מופיע בהגדרות אצל הילד" value="${esc(S.familyCode || '')}"></label>
+    <label class="fld"><span>קוד המשפחה</span><input id="f-code" inputmode="numeric" maxlength="6" placeholder="הקוד מופיע במסך הבית אצל הילד" value="${esc(S.familyCode || '')}"></label>
     <button class="btn big" data-act="onb-parent-save">כניסה</button>
     <button class="btn link" data-act="go" data-v="welcome">חזרה</button>
   </section>`;
@@ -234,6 +235,7 @@ const QH_TEXT = grade => `כל משימה היא רבע שעה. אחריה כד�
 function guideSlides() {
   if (!S.me) return [
     [MASCOT('g-mascot'), 'היי, אני תכנוני!', 'אני עוזר לתכנן את הלמידה לקראת מבחנים, עבודות וקריאת ספרים, צעד קטן כל יום. ככה זה עובד:'],
+    [`<div class="g-art" style="--g:#c2410c">${icon('phone')}</div>`, 'מתחילים מהטלפון של הילד', '<b>קודם</b> מתקינים את תכנוני בטלפון של הילד, והוא נרשם בו. בהרשמה נוצר <b>קוד המשפחה</b>.<br><b>אחר כך</b> ההורים מתקינים בטלפון שלהם, בוחרים "אני הורה" ומקלידים את הקוד. יש כמה ילדים? הראשון נרשם בלי קוד, והאחים נרשמים כל אחד בטלפון שלו ומקלידים את אותו קוד בשדה "קוד משפחה".'],
     [`<div class="g-art" style="--g:#2f6ff0">${icon('plus')}</div>`, 'מוסיפים אירוע', 'לוחצים על ה-+ ומדביקים את ההודעה מהמורה, או מצרפים צילום או קובץ. אני קורא אותה וממלא את הפרטים: מה, באיזה מקצוע ומתי.'],
     [`<div class="g-art" style="--g:#7552e6">${icon('sparkle')}</div>`, 'בונים תכנית', 'בלחיצה אחת אני מחלק את החומר למשימות קטנות על פני הימים שנשארו. לפני מבחן אני תמיד משאיר יום לחזרה.'],
     [`<div class="g-art" style="--g:#0e8fb8">${icon('bell')}</div>`, 'רבע שעה בכל פעם', QH_TEXT()],
@@ -1292,7 +1294,7 @@ const actions = {
     toast('מצאתי! בחרו את השם שלכם ברשימה', 3500);
     render();
   },
-  'join-family': () => openSheet(`<h2>הצטרפות למשפחה</h2><p class="sub">כשכל הילדים באותה משפחה, ההורים רואים את כולם עם קוד אחד. מקלידים את הקוד מההגדרות של אח או אחות.</p>
+  'join-family': () => openSheet(`<h2>הצטרפות למשפחה</h2><p class="sub">כשכל הילדים באותה משפחה, ההורים רואים את כולם עם קוד אחד. מקלידים את הקוד שמופיע במסך הבית אצל אח או אחות.</p>
     <label class="fld"><span>קוד המשפחה שלהם</span><input id="j-code" inputmode="numeric" maxlength="6" placeholder="6 ספרות"></label>
     <div class="row"><button class="btn" data-act="join-go">הצטרפות</button><button class="btn ghost" data-act="close">ביטול</button></div>`),
   'join-go': async el => {
