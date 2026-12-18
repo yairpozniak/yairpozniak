@@ -129,7 +129,7 @@ function chunkWork(ev) {
   const parts = (ev.items || []).filter(it => it.text);
   if (parts.length) return parts.map(it => ({ text: it.text, detail: it.detail || '', links: it.links || [] }));
   const hours = ev.effort === 'C' ? Math.max(0.5, Number(ev.hours) || 1) : EFFORT_HOURS[ev.effort || 'M'];
-  const n = Math.max(1, Math.round(hours * 4) - 1);
+  const n = Math.max(1, Math.round(hours * 4)); // every quarter-hour of the estimate is a work session; the final check comes on top
   const units = [];
   for (let i = 1; i <= n; i++) units.push({ text: `רבע שעה על ה${ev.type === 'presentation' ? 'פרזנטציה' : 'עבודה'} · חלק ${i} מתוך ${n}` });
   return units;
@@ -150,7 +150,9 @@ function reviewUnits(ev, grade) {
 
 export function makeUnits(ev, grade) {
   // (Older events got a general "study the material" task; it's dropped now.)
-  const work = (ev.units || buildUnits(ev, grade)).filter(u => !(u.text === 'ללמוד ולחזור על החומר' && !u.items)).map((u, i) => ({ ...u, kind: 'work', seq: String(u.key ?? i), ord: i }));
+  // Untouched time chunks of a project are rebuilt, so a changed rule (or estimate) applies to plans already made.
+  const chunks = ev.units?.length && ev.units.every(u => /^רבע שעה על ה(?:עבודה|פרזנטציה) · חלק \d+ מתוך \d+$/.test(u.text));
+  const work = (chunks || !ev.units ? buildUnits(ev, grade) : ev.units).filter(u => !(u.text === 'ללמוד ולחזור על החומר' && !u.items)).map((u, i) => ({ ...u, kind: 'work', seq: String(u.key ?? i), ord: i }));
   if (ev.type === 'test' && !work.length) return [];
   const rev = reviewUnits(ev, grade).map((u, j) => ({ ...u, kind: 'review', seq: u.key, ord: 1000 + j }));
   return [...work, ...rev];
