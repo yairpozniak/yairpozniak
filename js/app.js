@@ -4,9 +4,9 @@ import { schedule, makeUnits, buildUnits, dayOffWarnings, DAILY_CAP, SESSIONS_TI
 import { load, save, reset, uid, newFamilyCode, putFile, getFile, delFile, shrinkImage, onSave } from './store.js';
 import * as sync from './sync.js';
 import { icon, LOGO, MASCOT } from './icons.js';
-import { analyze } from './parse.js';
+import { analyze, splitEvents } from './parse.js';
 import { extractFile } from './extract.js';
-const APP_VERSION = '0.12.0';
+const APP_VERSION = '0.13.0';
 import { APP_NAME, TYPES, SUBJECTS, SUBJECTS_MIDDLE, extraColor, THEMES, GRADES, CHEERS, DONE_CHEERS, pick } from './content.js';
 
 const S = load();
@@ -239,7 +239,7 @@ function guideSlides() {
     [`<div class="g-art" style="--g:#0e8fb8">${icon('bell')}</div>`, 'רבע שעה בכל פעם', QH_TEXT()],
     [`<div class="g-art" style="--g:#0fa08c">${icon('check')}</div>`, 'מסמנים V כל יום', 'בכל יום מחכות המשימות של היום. מסמנים V על מה שעשיתם, ואני מזכיר בשעה שבוחרים מה מחכה היום.'],
     [`<div class="g-art" style="--g:#ee7d0e">${icon('calendar')}</div>`, 'לוח שנה ומערכת', 'בלוח השנה רואים את כל המבחנים וההגשות, ובמערכת השעות רואים מה יש מחר, כדי לארוז את התיק.'],
-    [`<div class="g-art" style="--g:#e5397a">${icon('user')}</div>`, 'גם להורים', 'ההורים נכנסים עם קוד המשפחה ורואים את התכנית. את התכנית עצמה מנהלים הילדים.'],
+    [`<div class="g-art" style="--g:#e5397a">${icon('key')}</div>`, 'קוד המשפחה', 'כשהילד נרשם, הוא מקבל <b>קוד משפחה</b> של 6 ספרות. הקוד מופיע במסך הבית. ההורים (ואחים) מתקינים את תכנוני בטלפון שלהם, בוחרים "אני הורה" ומקלידים את הקוד, ואז רואים את התכנית. את התכנית עצמה מנהלים הילדים.'],
     ...installSlide(),
   ];
   const k = kid();
@@ -247,6 +247,7 @@ function guideSlides() {
   const art = (ic, col) => `<div class="g-art" style="--g:${col}">${icon(ic)}</div>`;
   if (isParent()) return [
     [MASCOT('g-mascot'), 'שלום להורים!', 'תכנוני עוזר לילדים לתכנן את הלמידה לקראת מבחנים, עבודות וקריאת ספרים. הילדים מנהלים את התכנית בעצמם, ואתם רואים אותה.'],
+    [art('key', '#c2410c'), 'קוד המשפחה', `${S.familyCode ? `קוד המשפחה שלכם הוא <b dir="ltr">${esc(S.familyCode)}</b>. ` : ''}הוא מופיע במסך הבית. עם הקוד הזה נכנסים לתכנוני בטלפון נוסף, למשל של ההורה השני.`],
     [art('user', '#2f6ff0'), 'רואים את כל הילדים', 'אם יש לכם יותר מילד אחד, בוחרים למעלה במסך את הילד שרוצים לראות. כל ילד שנרשם עם קוד המשפחה מופיע כאן לבד.'],
     [art('check', '#0fa08c'), 'מה הספיקו היום', 'בכרטיס "היום של…" רואים את המשימות של היום ומה כבר סומן ב-V. מחליקים את הכרטיס לצדדים כדי לראות ימים אחרים.'],
     [art('calendar', '#ee7d0e'), 'לוח שנה ומערכת', 'בלוח השנה מסומנים כל המבחנים וההגשות, ואפשר גם להדפיס אותו. בטאב "מערכת" רואים את מערכת השעות.'],
@@ -261,7 +262,8 @@ function guideSlides() {
     [art('check', '#0fa08c'), 'מסמנים V', `כל יום מחכות לך המשימות בכרטיס "היום שלי". סיימת? מסמנים V וחוגגים! מחליקים את הכרטיס לצדדים כדי לראות מה יש מחר.`],
     [art('calendar', '#ee7d0e'), 'לוח שנה וימים חופשיים', `בלוח השנה רואים את כל החודש. יש יום שבו ${G('אתה לא יכול', 'את לא יכולה')} ללמוד? מקישים עליו ומסמנים אותו כחופשי, ואני מסדר את התכנית מחדש.`],
     [art('table', '#16a34a'), 'מערכת שעות', `בטאב "מערכת" ממלאים פעם אחת את מערכת השעות, ואז בכל ערב אני מזכיר מה יש מחר, כדי שיהיה קל לארוז את התיק.`],
-    [art('bell', '#e5397a'), 'תזכורות', `בהגדרות מפעילים תזכורות ובוחרים שעה, ואני אזכיר לך מה מחכה לך היום. שם נמצא גם קוד המשפחה, כדי שההורים יוכלו לראות את התכנית.`],
+    [art('bell', '#e5397a'), 'תזכורות', `בהגדרות מפעילים תזכורות ובוחרים שעה, ואני אזכיר לך מה מחכה לך היום.`],
+    [art('key', '#c2410c'), 'קוד המשפחה', `${S.familyCode ? `קוד המשפחה שלך הוא <b dir="ltr">${esc(S.familyCode)}</b>. ` : ''}הוא מופיע במסך הבית. ההורים מתקינים את תכנוני בטלפון שלהם, בוחרים "אני הורה" ומקלידים את הקוד, ואז הם רואים את התכנית שלך. לחיצה על "שליחה" שולחת להם אותו בוואטסאפ.`],
     ...installSlide(),
   ];
 }
@@ -285,7 +287,11 @@ document.addEventListener('scroll', e => { if (e.target.id === 'g-track') guideS
 
 // ---------- family code, always one tap away ----------
 const famText = () => `מצטרפים לתכנוני: https://tinyurl.com/tichnuni\nקוד המשפחה שלנו: ${S.familyCode}`;
-const famPill = () => (S.familyCode ? `<button class="fam-pill" data-act="fam">${icon('user')}<span>קוד משפחה</span><b dir="ltr">${esc(S.familyCode)}</b></button>` : '');
+const famCard = () => (S.familyCode ? `<section class="card fam-card">
+    <div class="fam-row">${icon('key')}<div><span>קוד המשפחה שלכם</span><b dir="ltr">${esc(S.familyCode)}</b></div>
+      <button class="btn small" data-act="fam">${icon('share')} שליחה</button></div>
+    <p>${isParent() ? 'עם הקוד הזה נכנסים לתכנוני בטלפון נוסף, ורואים את התכניות של הילדים.' : 'עם הקוד הזה ההורים (ואחים) נכנסים לתכנוני בטלפון שלהם, ורואים את התכנית שלך. שלחו להם אותו.'}</p>
+  </section>` : '');
 function famSheet() {
   openSheet(`<h2>${icon('user')} קוד המשפחה</h2>
     <p class="sub">${isParent() ? 'ילדים שנרשמים עם הקוד הזה יופיעו אצלך.' : 'עם הקוד הזה ההורים והאחים מצטרפים למשפחה.'}</p>
@@ -330,7 +336,7 @@ function home() {
 
   return `<header class="top">
       <div class="top-row"><h1>מה לפנינו?</h1>${st ? `<span class="streak" title="ימים ברצף">${icon('flame')}<b>${st}</b> ${st === 1 ? 'יום' : 'ימים'} ברצף</span>` : ''}</div>
-      ${cheerLine()}${famPill()}${kidSwitcher(true)}
+      ${cheerLine()}${kidSwitcher(true)}
     </header>
     <div class="wrap">
       ${kidSwitcher(false)}
@@ -349,6 +355,7 @@ function home() {
           `<p class="rest">${off ? 'יום חופשי. תהנו!' : day !== t0 ? (day < t0 ? 'לא היו משימות ביום הזה.' : 'אין משימות ביום הזה.') : upcoming.some(e => e.planned) ? 'אין משימות להיום. זמן לנוח!' : isParent() ? 'אין משימות להיום.' : 'אין משימות להיום. כשתבנה תכנית לימוד, המשימות יופיעו כאן.'}</p>`}
         ${day !== t0 ? `<button class="btn link center" data-act="hday" data-v="0">חזרה להיום</button>` : `<p class="swipe-hint">אפשר להחליק כדי לראות את מחר</p>`}
       </section>
+      ${famCard()}
       ${!isParent() && ttEmpty(k) ? `<button class="card tt-nudge" data-act="tab" data-v="timetable">${icon('table')}<span><b>עוד לא מילאת מערכת שעות</b><small>כמה דקות, פעם אחת, ואז אזכיר מה יש מחר.</small></span>${icon('left')}</button>` : ''}
       ${miss.length ? `<section class="card missed">
         <h2>${icon('warn')} ${miss.length === 1 ? 'משימה אחת מחכה' : `${miss.length} משימות מחכות`} מהימים הקודמים</h2>
@@ -554,6 +561,15 @@ function detailsHTML() {
   ].filter(Boolean);
   const nLinks = units.reduce((s, u) => s + (u.links?.length || 0), 0);
   const understood = found && [found.type && TYPES[found.type].label, found.subject, found.date && `${D.DAYS[D.weekday(found.date)]} ${D.fmtShort(found.date)}`].filter(Boolean);
+  const multi = draft.multi || [];
+  if (multi.length) return `<section class="card multi">
+      <div class="suggest">${MASCOT('m-sug')}<p><b>מצאתי כאן ${multi.length} אירועים!</b> אפשר להוסיף את כולם בבת אחת, ואחר כך להיכנס לכל אחד ולבנות לו תכנית.</p></div>
+      <ul class="multi-l">${multi.map((m, i) => `<li><label><input type="checkbox" data-mi="${i}" ${m.on ? 'checked' : ''} ${m.date ? '' : 'disabled'}>
+        <span style="--s:${subjectColor(k, m.subject)}"><b>${TYPES[m.type].label}${m.subject ? ' ב' + esc(m.subject) : ''}</b>
+        <small>${m.date ? `יום ${D.DAYS[D.weekday(m.date)]} ${D.fmtShort(m.date)}` : `${D.fmtShort(m.pastDate)} · כבר עבר`}</small></span></label></li>`).join('')}</ul>
+      <button class="btn big wide" data-act="multi-add">${icon('plus')} להוסיף את האירועים שסימנתי</button>
+      <button class="btn link wide" data-act="multi-off">לא, זה אירוע אחד</button>
+    </section>`;
   return `
     ${understood?.length ? `<div class="suggest">${MASCOT('m-sug')}<p><b>הבנתי:</b> ${understood.map(esc).join(' · ')}${nLinks ? ` · ${nLinks} קישורים שייכתי למשימות` : ''}. כדאי לבדוק שהכל נכון.</p></div>` : ''}
     ${e.pastDate && !e._t.date ? `<p class="warn">${icon('warn')}<span>התאריך בהודעה (${D.fmtShort(e.pastDate)}) כבר עבר. אולי זו הודעה ישנה? בחר${G('', 'י')} תאריך חדש למטה.</span></p>` : ''}
@@ -619,6 +635,8 @@ function analyzeDraft() {
   const text = [draft.message || '', ...(draft.files || []).map(f => f.text || '')].filter(x => x.trim()).join('\n\n');
   const a = analyze(text, { today: D.today(), extraSubjects: k?.subjects || [], links: (draft.files || []).flatMap(f => f.links || []) }) || {};
   draft.found = a;
+  draft.multi = draft.id ? [] : splitEvents(text, { today: D.today(), extraSubjects: k?.subjects || [] })
+    .map(m => ({ ...m, subject: fitSubject(k, m.subject, m.line), on: !!m.date }));
   const t = draft._t;
   if (a.type && !t.type) draft.type = a.type;
   if (a.subject) a.subject = fitSubject(k, a.subject, text);
@@ -809,7 +827,7 @@ function settings() {
     <div class="wrap">
       <section class="card">
         <h2>${icon('user')} המשפחה</h2>
-        <button class="fam-code" data-act="fam"><span>קוד המשפחה</span><b dir="ltr">${esc(S.familyCode || '')}</b><small>${icon('share')} שליחה</small></button>
+        <p class="sub">קוד המשפחה נמצא במסך הבית, בכרטיס "קוד המשפחה שלכם".</p>
         <p class="note">${isParent() ? 'ילדים שנרשמים עם הקוד הזה יופיעו אצלך.' : 'ההורים, והאחים שלך, נכנסים עם הקוד הזה.'}</p>
         <p class="sync-st st-${sync.status.state}">${{ ok: `${icon('check')} מסונכרן`, connecting: 'מתחבר…', offline: 'אין אינטרנט כרגע. השינויים יישלחו כשיחזור.', error: `${icon('warn')} אין חיבור לשרת כרגע`, off: '' }[sync.status.state]}</p>
         ${isParent() ? '' : `<button class="btn link" data-act="join-family">יש לאחים קוד משפחה אחר? מצטרפים אליו</button>`}
@@ -1199,6 +1217,24 @@ const actions = {
     render();
   },
   fam: () => famSheet(),
+  'multi-off': () => { collect(); draft.multi = []; rerenderDetails(); },
+  'multi-add': () => {
+    collect();
+    const k = kid();
+    const picked = (draft.multi || []).filter((m, i) => m.date && $(`[data-mi="${i}"]`)?.checked);
+    if (!picked.length) { toast('לא סימנת אף אירוע'); return; }
+    for (const m of picked) {
+      if (m.subject && !subjects(k).some(x => x[0] === m.subject)) (k.subjects ||= []).push(m.subject);
+      const e = { ...newEvent(m.date), type: m.type, subject: m.subject || 'אחר', message: draft.message || '', id: uid(), kidId: k.id, created: Date.now(), planned: false };
+      e.title = autoTitle(e);
+      e.units = buildUnits(e, k.grade); e._sig = sigOf(e);
+      S.events[e.id] = e;
+    }
+    (draft.files || []).forEach(f => delFile(f.id));
+    save(); draft = null;
+    toast(`נוספו ${picked.length} אירועים! נכנסים לכל אחד ובונים לו תכנית`, 4500);
+    go('home', {}, true);
+  },
   'parts-edit': () => {
     collect();
     const txt = (draft.items || []).map(it => it.text).join('\n');

@@ -323,6 +323,30 @@ function projectParts(lines) {
   };
 }
 
+// ---------- several events in one message ----------
+// "- יום חמישי 24/12 מבחן בשפה" — one line per event, each with its own date.
+export function splitEvents(text, { today, extraSubjects = [] } = {}) {
+  if (!text) return [];
+  const t = text.replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '').replace(/\u00a0/g, ' ');
+  const out = [];
+  for (const raw of t.split(/\r?\n/)) {
+    const line = raw.replace(BULLET, '').replace(NUMBER, '').trim();
+    if (line.length > 120) continue;
+    const type = /מבחן|בוחן|מבדק/.test(line) ? 'test' : /מצגת|פרזנטציה|להציג/.test(line) ? 'presentation' : /הגשת?|להגיש|עבודה|פרויקט/.test(line) ? 'project' : null;
+    if (!type) continue;
+    const d = findDate(line, today);
+    if (!d.date && !d.pastDate) continue;
+    // The word right after "מבחן ב…" is the subject, even one we don't know (תורה, משנה…).
+    const m = line.match(/(?:מבחן|בוחן|מבדק|הגשת?|עבודה|מצגת|פרזנטציה)(?:\s+ה[א-ת]+)?\s+(?:ב|של\s+|ל)([א-ת"״׳']{2,})/);
+    const lit = m?.[1].replace(/^ה(?=[א-ת]{3})/, '');
+    const known = lit && SUBJECTS.find(x => new RegExp(`^(?:${x.names})$`, 'i').test(lit));
+    const subject = known?.name || (lit && !/^(?:ה?יום|תאריך|כיתה|שעה)$/.test(lit) ? lit : findSubject(line, extraSubjects) || '');
+    out.push({ type, subject, date: d.date || '', pastDate: d.pastDate || '', line });
+  }
+  const keys = new Set(out.map(e => e.type + e.subject + (e.date || e.pastDate)));
+  return out.length >= 2 && keys.size >= 2 ? out : [];
+}
+
 // ---------- main ----------
 /**
  * @param text   everything the teacher sent, joined (message + text of files)

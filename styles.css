@@ -488,3 +488,20 @@ html, body { overflow-x: clip; }
 .tt-nudge span { display: flex; flex-direction: column; gap: 2px; flex: 1; }
 .tt-nudge small { color: var(--mute); }
 .tt-nudge > .ic:last-child { width: 18px; height: 18px; color: var(--mute); }
+
+/* ---------- family code on home ---------- */
+.fam-card { padding: 14px 16px; }
+.fam-card .fam-row { display: flex; align-items: center; gap: 12px; }
+.fam-card .fam-row > .ic { width: 28px; height: 28px; color: #c2410c; flex: none; }
+.fam-card .fam-row > div { flex: 1; display: flex; flex-direction: column; }
+.fam-card .fam-row span { font-size: 13px; color: var(--mute); }
+.fam-card .fam-row b { font-size: 24px; letter-spacing: 3px; color: var(--c); align-self: flex-start; }
+.fam-card p { margin: 8px 0 0; font-size: 13.5px; color: var(--mute); line-height: 1.5; }
+
+/* ---------- several events in one message ---------- */
+.multi-l { list-style: none; margin: 10px 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.multi-l label { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 14px; background: var(--tint); cursor: pointer; }
+.multi-l input { width: 22px; height: 22px; accent-color: var(--c); flex: none; }
+.multi-l span { display: flex; flex-direction: column; border-inline-start: 4px solid var(--s); padding-inline-start: 10px; }
+.multi-l small { color: var(--mute); }
+.multi-l input:disabled + span { opacity: .55; }
