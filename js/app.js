@@ -6,7 +6,7 @@ import * as sync from './sync.js';
 import { icon, LOGO, MASCOT } from './icons.js';
 import { analyze, splitEvents } from './parse.js';
 import { extractFile } from './extract.js';
-const APP_VERSION = '0.13.5';
+const APP_VERSION = '0.13.6';
 import { APP_NAME, TYPES, SUBJECTS, SUBJECTS_MIDDLE, extraColor, THEMES, GRADES, CHEERS, DONE_CHEERS, pick } from './content.js';
 
 const S = load();

@@ -422,11 +422,11 @@ html, body { overflow-x: clip; }
 .ok-note .ic { width: 18px; height: 18px; }
 
 /* ---------- how-to guide ---------- */
-.guide { height: 100dvh; overflow: hidden; display: grid; grid-template-rows: auto 1fr auto auto; gap: 14px; max-width: 520px; margin: 0 auto; padding: calc(10px + env(safe-area-inset-top)) 0 calc(22px + env(safe-area-inset-bottom)); }
+.guide { position: fixed; inset: 0; z-index: 45; background: var(--bg, #fff); overflow: hidden; display: grid; grid-template-rows: auto 1fr auto auto; gap: 14px; max-width: 520px; margin: 0 auto; padding: calc(10px + env(safe-area-inset-top)) 0 calc(22px + env(safe-area-inset-bottom)); }
 .g-skip { justify-self: start; margin-inline: 14px; }
-.g-track { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain; }
+.g-track { min-height: 0; display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain; }
 .g-track::-webkit-scrollbar { display: none; }
-.g-slide { flex: 0 0 100%; scroll-snap-align: start; display: grid; align-content: center; justify-items: center; gap: 14px; padding: 0 28px; text-align: center; }
+.g-slide { flex: 0 0 100%; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scroll-snap-align: start; display: grid; align-content: safe center; justify-items: center; gap: 14px; padding: 0 28px; text-align: center; }
 .g-slide h1 { font-size: 26px; margin: 4px 0 0; }
 .g-text { font-size: 17px; line-height: 1.6; color: var(--mute); margin: 0; max-width: 380px; }
 .g-install { display: block; margin-top: 14px; }
@@ -510,3 +510,13 @@ html, body { overflow-x: clip; }
 .no-mat { display: flex; gap: 12px; align-items: flex-start; margin: 4px 0 12px; padding: 12px 14px; border-radius: 16px; background: #fff7e6; color: #5c4a1e; line-height: 1.55; }
 .no-mat .mascot, .no-mat img { flex: none; width: 52px; height: auto; }
 .no-mat p { margin: 0; }
+
+/* The guide is pinned to the screen: the button never scrolls away, and a long slide scrolls inside itself. */
+.guide { left: 50%; right: auto; width: min(100%, 520px); transform: translateX(-50%); }
+@media (max-height: 720px) {
+  .g-art { width: 96px; height: 96px; border-radius: 30px; }
+  .g-art .ic { width: 48px; height: 48px; }
+  .g-mascot { width: 140px; }
+  .g-slide h1 { font-size: 23px; }
+  .g-text { font-size: 16px; line-height: 1.55; }
+}
