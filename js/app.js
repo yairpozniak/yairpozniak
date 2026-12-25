@@ -6,7 +6,7 @@ import * as sync from './sync.js';
 import { icon, LOGO, MASCOT } from './icons.js';
 import { analyze, splitEvents } from './parse.js';
 import { extractFile } from './extract.js';
-const APP_VERSION = '0.13.8';
+const APP_VERSION = '0.13.9';
 import { APP_NAME, TYPES, SUBJECTS, SUBJECTS_MIDDLE, extraColor, THEMES, GRADES, CHEERS, DONE_CHEERS, pick } from './content.js';
 
 const S = load();
@@ -335,8 +335,11 @@ function home() {
   const dayTitle = day === t0 ? (isParent() ? `היום של ${esc(k.name)}` : 'היום שלי') : rel ? rel : `יום ${D.DAYS[D.weekday(day)]}`;
   const dayEvents = evs.filter(e => e.date === day);
 
+  // The three nearest events come first; the rest go below "today", by month.
+  const NEAR = 3;
+  const near = upcoming.slice(0, NEAR);
   const months = {};
-  upcoming.forEach(e => (months[e.date.slice(0, 7)] ||= []).push(e));
+  upcoming.slice(NEAR).forEach(e => (months[e.date.slice(0, 7)] ||= []).push(e));
 
   return `<header class="top">
       <div class="top-row"><h1>מה לפנינו?</h1>${st ? `<span class="streak" title="ימים ברצף">${icon('flame')}<b>${st}</b> ${st === 1 ? 'יום' : 'ימים'} ברצף</span>` : ''}</div>
@@ -344,10 +347,7 @@ function home() {
     </header>
     <div class="wrap">
       ${kidSwitcher(false)}
-      ${Object.keys(months).length ? Object.entries(months).map(([m, list]) => {
-        const [y, mm] = m.split('-').map(Number);
-        return `<section class="month"><h2>${D.MONTHS[mm - 1]} ${y !== new Date().getFullYear() ? y : ''}</h2>${list.map(swipeCard).join('')}</section>`;
-      }).join('') : `<section class="card empty">
+      ${near.length ? `<section class="month near"><h2>בקרוב</h2>${near.map(swipeCard).join('')}</section>` : `<section class="card empty">
         ${MASCOT('m-empty')}
         <h2>עוד אין אירועים</h2>
         <p>${isParent() ? 'כשהילד יוסיף מבחן, עבודה או ספר לקריאה, הם יופיעו כאן.' : 'יש מבחן, עבודה או ספר לקרוא? מוסיפים אותם, ואני אעזור לך לחלק את הלימוד.'}</p>
@@ -368,13 +368,17 @@ function home() {
           `<p class="rest">${off ? 'יום חופשי. תהנו!' : day !== t0 ? (day < t0 ? 'לא היו משימות ביום הזה.' : 'אין משימות ביום הזה.') : upcoming.some(e => e.planned) ? 'אין משימות להיום. זמן לנוח!' : isParent() ? 'אין משימות להיום.' : 'אין משימות להיום. כשתבנה תכנית לימוד, המשימות יופיעו כאן.'}</p>`}
         ${day !== t0 ? `<button class="btn link center" data-act="hday" data-v="0">חזרה להיום</button>` : `<p class="swipe-hint">אפשר להחליק כדי לראות את מחר</p>`}
       </section>
-      ${!isParent() && ttEmpty(k) ? `<button class="card tt-nudge" data-act="tab" data-v="timetable">${icon('table')}<span><b>עוד לא מילאת מערכת שעות</b><small>כמה דקות, פעם אחת, ואז אזכיר מה יש מחר.</small></span>${icon('left')}</button>` : ''}
       ${miss.length ? `<section class="card missed">
         <h2>${icon('warn')} ${miss.length === 1 ? 'משימה אחת מחכה' : `${miss.length} משימות מחכות`} מהימים הקודמים</h2>
         ${!isParent() && S.dismissedMissed !== t0 ? `<p>לא הספקת? זה קורה! לפרוס את מה שנשאר על הימים הבאים?</p>
         <div class="row"><button class="btn" data-act="respread">כן, תפרוס מחדש</button><button class="btn ghost" data-act="keep-missed">אשלים בעצמי</button></div>` : ''}
         ${miss.map(t => taskRow(t)).join('')}
       </section>` : ''}
+      ${Object.keys(months).length ? `<h2 class="later-h">עוד בהמשך</h2>` + Object.entries(months).map(([m, list]) => {
+        const [y, mm] = m.split('-').map(Number);
+        return `<section class="month"><h2>${D.MONTHS[mm - 1]} ${y !== new Date().getFullYear() ? y : ''}</h2>${list.map(swipeCard).join('')}</section>`;
+      }).join('') : ''}
+      ${!isParent() && ttEmpty(k) ? `<button class="card tt-nudge" data-act="tab" data-v="timetable">${icon('table')}<span><b>עוד לא מילאת מערכת שעות</b><small>כמה דקות, פעם אחת, ואז אזכיר מה יש מחר.</small></span>${icon('left')}</button>` : ''}
       ${famCard()}
       ${past.length ? `<details class="past"><summary>אירועים שעברו (${past.length})</summary>${past.map(swipeCard).join('')}</details>` : ''}
     </div>`;

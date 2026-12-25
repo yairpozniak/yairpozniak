@@ -524,3 +524,4 @@ html, body { overflow-x: clip; }
 .credit + .ver { margin-top: 2px; }
 /* The today card only tucks under the header when it's the first thing on the screen. */
 .month + .today, .empty + .today { margin-top: 0; }
+.later-h { font-size: 15px; color: var(--mute); margin: 22px 4px -4px; }
