@@ -520,3 +520,5 @@ html, body { overflow-x: clip; }
   .g-slide h1 { font-size: 23px; }
   .g-text { font-size: 16px; line-height: 1.55; }
 }
+.credit { text-align: center; margin: 18px 0 2px; font-size: 14px; color: var(--mute); }
+.credit + .ver { margin-top: 2px; }

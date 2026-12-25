@@ -6,7 +6,7 @@ import * as sync from './sync.js';
 import { icon, LOGO, MASCOT } from './icons.js';
 import { analyze, splitEvents } from './parse.js';
 import { extractFile } from './extract.js';
-const APP_VERSION = '0.13.6';
+const APP_VERSION = '0.13.7';
 import { APP_NAME, TYPES, SUBJECTS, SUBJECTS_MIDDLE, extraColor, THEMES, GRADES, CHEERS, DONE_CHEERS, pick } from './content.js';
 
 const S = load();
@@ -884,6 +884,7 @@ function settings() {
         <button class="chip add" data-act="add-user">${icon('plus')} משתמש חדש</button></div>
         <button class="btn link danger" data-act="wipe">מחיקת כל הנתונים במכשיר</button>
       </section>
+      <p class="credit">תוכנן ונבנה ע״י יאיר ואילת פוזניאק</p>
       <p class="ver">${APP_NAME} · גרסה ${APP_VERSION}</p>
     </div>`;
 }
