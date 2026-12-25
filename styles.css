@@ -522,3 +522,5 @@ html, body { overflow-x: clip; }
 }
 .credit { text-align: center; margin: 18px 0 2px; font-size: 14px; color: var(--mute); }
 .credit + .ver { margin-top: 2px; }
+/* The today card only tucks under the header when it's the first thing on the screen. */
+.month + .today, .empty + .today { margin-top: 0; }
