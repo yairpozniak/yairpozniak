@@ -205,7 +205,7 @@ export function schedule({ grade, blocked = [], events, tasks, today }) {
   const warnings = {};
   const warn = (id, text) => (warnings[id] ||= []).push(text);
 
-  const planned = events.filter(e => e.planned && e.date > today).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+  const planned = events.filter(e => e.planned && !e.closed && e.date > today).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
   for (const ev of planned) {
     const doneSeq = new Set(kept.filter(t => t.eventId === ev.id).flatMap(t => pieceSeqs(t.seq)));
     const units = makeUnits(ev, grade).filter(u => !doneSeq.has(u.seq));

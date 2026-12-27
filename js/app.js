@@ -6,7 +6,7 @@ import * as sync from './sync.js';
 import { icon, LOGO, MASCOT } from './icons.js';
 import { analyze, splitEvents } from './parse.js';
 import { extractFile } from './extract.js';
-const APP_VERSION = '0.13.9';
+const APP_VERSION = '0.14.0';
 import { APP_NAME, TYPES, SUBJECTS, SUBJECTS_MIDDLE, extraColor, THEMES, GRADES, CHEERS, DONE_CHEERS, pick } from './content.js';
 
 const S = load();
@@ -161,8 +161,8 @@ function eventCard(e) {
     <span class="ev-date"><b>${d.getDate()}</b><small>${D.DAYS_SHORT[d.getDay()]}</small></span>
     <span class="ev-body">
       <span class="ev-title">${esc(e.title)}</span>
-      <span class="ev-meta">${icon(TYPES[e.type].icon)} ${TYPES[e.type].label} · ${esc(e.subject)} · <b>${D.relDays(e.date)}</b></span>
-      ${e.planned && ts.length ? `<span class="bar"><i style="width:${Math.round((done / ts.length) * 100)}%"></i></span>` : e.date > D.today() && !isParent() ? `<span class="ev-hint">עוד אין תכנית לימוד</span>` : ''}
+      <span class="ev-meta">${icon(TYPES[e.type].icon)} ${TYPES[e.type].label} · ${esc(e.subject)} · <b>${e.closed ? `${icon('check')} הושלם` : D.relDays(e.date)}</b></span>
+      ${e.closed ? '' : e.planned && ts.length ? `<span class="bar"><i style="width:${Math.round((done / ts.length) * 100)}%"></i></span>` : e.date > D.today() && !isParent() ? `<span class="ev-hint">עוד אין תכנית לימוד</span>` : ''}
     </span>
   </button>`;
 }
@@ -319,8 +319,8 @@ function home() {
   const t0 = D.today();
   if (!k) return `<header class="top"><h1>מה לפנינו?</h1>${cheerLine()}</header><div class="wrap">${kidSwitcher(false)}</div>`;
   const evs = kidEvents(k);
-  const upcoming = evs.filter(e => e.date >= t0);
-  const past = evs.filter(e => e.date < t0).reverse();
+  const upcoming = evs.filter(e => e.date >= t0 && !e.closed);
+  const past = evs.filter(e => e.date < t0 || e.closed).sort((a, b) => (a.date < b.date ? 1 : -1));
   if (!homeDay || homeDay < D.addDays(t0, -7)) homeDay = t0;
   const day = homeDay;
   const evDate = t => S.events[t.eventId]?.date || '9999';
@@ -729,6 +729,9 @@ function ensureUnits(e) {
   if (!e.units) { e.units = buildUnits(e, S.kids[e.kidId]?.grade); e._sig = sigOf(e); }
   return e.units;
 }
+const CLOSE_LABEL = { test: 'המבחן כבר היה', project: 'העבודה הוגשה', reading: 'סיימתי לקרוא', presentation: 'הפרזנטציה כבר הייתה' };
+const CLOSE_WHY = { test: 'המבחן הוקדם או כבר היה?', project: 'הגשת לפני המועד?', reading: 'סיימת את הספר לפני הזמן?', presentation: 'הפרזנטציה הוקדמה או כבר הייתה?' };
+const CLOSED_TEXT = e => ({ test: 'המבחן מאחוריך', project: 'העבודה הוגשה', reading: 'הספר נקרא', presentation: 'הפרזנטציה מאחוריך' }[e.type] + ` · ${D.fmtShort(e.closed)}`);
 function eventPage(p) {
   const e = S.events[p.id];
   if (!e) return `<div class="wrap"><p>האירוע לא נמצא.</p><button class="btn" data-act="tab" data-v="home">למסך הבית</button></div>`;
@@ -736,7 +739,7 @@ function eventPage(p) {
   const col = subjectColor(k, e.subject);
   const tasks = kidTasks(k).filter(t => t.eventId === e.id).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : (a.ord ?? 0) - (b.ord ?? 0)));
   const done = tasks.filter(t => t.done).length;
-  const upcoming = e.date > D.today();
+  const upcoming = e.date > D.today() && !e.closed;
   const canEdit = upcoming && !isParent();
   const editing = canEdit && (editPlan || !e.planned);
   const byDate = {};
@@ -769,10 +772,12 @@ function eventPage(p) {
       <span class="ev-type">${icon(TYPES[e.type].icon)} ${TYPES[e.type].label} · ${esc(e.subject)}</span>
       ${isParent() ? '<span></span>' : `<button class="icon-btn" data-act="edit-ev" data-id="${esc(e.id)}" aria-label="עריכה">${icon('edit')}</button>`}</div>
       <h1>${esc(e.title)}</h1>
-      <p class="ev-when"><b>${D.relDays(e.date)}</b> · ${D.fmtLong(e.date)} · ${hebDate(e.date)}</p>
+      <p class="ev-when">${e.closed ? '' : `<b>${D.relDays(e.date)}</b> · `}${D.fmtLong(e.date)} · ${hebDate(e.date)}</p>
     </header>
     <div class="wrap">
-      <section class="card plan">
+      ${e.closed ? `<section class="card closed-card">${icon('check')}<div><b>${CLOSED_TEXT(e)}</b><small>${done ? `${done === 1 ? 'משימה אחת הושלמה' : done + ' משימות הושלמו'} בדרך. כל הכבוד!` : 'האירוע עבר לאירועים שעברו.'}</small></div>
+        ${isParent() ? '' : `<button class="btn small ghost" data-act="ev-reopen" data-id="${esc(e.id)}">ביטול</button>`}</section>` : ''}
+      <section class="card plan" ${e.closed && !tasks.length ? 'hidden' : ''}>
         <div class="plan-head"><h2>תכנית לימוד</h2>
           ${canEdit && e.planned && !noMat ? `<button class="btn small ${editPlan ? '' : 'ghost'}" data-act="edit-plan">${editPlan ? `${icon('check')} סיימתי` : `${icon('edit')} עריכה`}</button>` : ''}</div>
         ${noMat && upcoming ? (isParent() ? `<p class="rest">עוד אין חומרי לימוד למבחן הזה.</p>` : `<div class="no-mat">${MASCOT('m-sug')}<p>${NO_MAT}</p></div>
@@ -782,7 +787,7 @@ function eventPage(p) {
           <button class="btn link" data-act="unit-add" data-id="${esc(e.id)}">${icon('plus')} הוספת משימה</button>` : ''}
           <p class="qh">${icon('bell')} כל משימה היא רבע שעה. אחריה כדאי לקחת הפסקה.</p>
           <p class="qh">${icon('moon')} יש יום שאי אפשר ללמוד בו? ${OFF_HOW()}, ואסדר את התכנית מחדש.</p>
-          <button class="btn big wide" data-act="build" data-id="${esc(e.id)}">${icon('sparkle')} בנה לי תכנית לימוד</button>`) : `<p class="rest">האירוע כבר עבר.</p>`) : `
+          <button class="btn big wide" data-act="build" data-id="${esc(e.id)}">${icon('sparkle')} בנה לי תכנית לימוד</button>`) : `<p class="rest">${e.closed ? 'התכנית נסגרה.' : 'האירוע כבר עבר.'}</p>`) : `
           <div class="plan-sum"><span class="bar big"><i style="width:${tasks.length ? Math.round((done / tasks.length) * 100) : 0}%"></i></span>
           <p><b>${done}</b> מתוך <b>${tasks.length}</b> משימות הושלמו</p></div>
           ${(e.warnings || []).map(w => `<p class="warn">${icon('warn')}<span>${esc(w)}</span></p>`).join('')}
@@ -792,6 +797,7 @@ function eventPage(p) {
           ${canEdit ? `<p class="qh">${icon('moon')} יש יום שאי אפשר ללמוד בו? ${OFF_HOW()}, ואסדר את התכנית מחדש.</p>` : ''}
           ${canEdit && !editing ? `<button class="btn big wide" data-act="plan-ok">${icon('check')} אישור</button>` : ''}`}
       </section>
+      ${canEdit ? `<button class="btn ghost wide close-ev" data-act="ev-close" data-id="${esc(e.id)}">${icon('check')} ${CLOSE_LABEL[e.type]}</button>` : ''}
       ${e.tips?.length ? `<section class="card tips"><h2>${icon('sparkle')} טיפים מהמורה</h2><ul>${e.tips.map(t => `<li>${esc(t)}</li>`).join('')}</ul></section>` : ''}
       ${e.message || mats || files ? `<section class="card"><h2>חומרי לימוד</h2>
         ${mats ? `<ul class="mats">${mats}</ul>` : ''}
@@ -1187,6 +1193,24 @@ const actions = {
     if (e.planned) replan(kid()); else save();
     render();
     toast('המשימה נמחקה');
+  },
+  'ev-close': el => {
+    const e = S.events[el.dataset.id];
+    const left = Object.values(S.tasks).filter(t => t.eventId === e.id && !t.done).length;
+    confirmSheet(`${icon('check')} ${CLOSE_LABEL[e.type]}?`, `<p><b>${esc(e.title)}</b></p><p>${CLOSE_WHY[e.type]}${left ? ` ${left === 1 ? 'המשימה שנשארה תימחק' : `${left} המשימות שנשארו יימחקו`} מהתכנית,` : ''} והאירוע יעבור לאירועים שעברו. אפשר לבטל את זה מדף האירוע.</p>`, 'כן, סיימנו', () => {
+      e.closed = D.today();
+      replan(kid());
+      confetti(true); chime(true);
+      toast(e.type === 'test' ? 'בהצלחה! 🍀' : 'כל הכבוד! 🎉');
+      go('home', {}, true);
+    });
+  },
+  'ev-reopen': el => {
+    const e = S.events[el.dataset.id];
+    delete e.closed;
+    replan(kid());
+    render();
+    toast(e.date > D.today() ? 'האירוע חזר לרשימה, עם התכנית שלו' : 'האירוע חזר לרשימה');
   },
   'del-ev': el => {
     const e = S.events[el.dataset.id];

@@ -525,3 +525,9 @@ html, body { overflow-x: clip; }
 /* The today card only tucks under the header when it's the first thing on the screen. */
 .month + .today, .empty + .today { margin-top: 0; }
 .later-h { font-size: 15px; color: var(--mute); margin: 22px 4px -4px; }
+/* event marked done early */
+.closed-card { display: flex; align-items: center; gap: 12px; background: color-mix(in srgb, #16a34a 12%, var(--card)); border-color: transparent; }
+.closed-card > .ic { flex: none; width: 34px; height: 34px; padding: 7px; border-radius: 12px; background: #16a34a; color: #fff; }
+.closed-card div { flex: 1; display: grid; gap: 2px; }
+.closed-card small { color: var(--mute); font-size: 14px; }
+.close-ev { margin-top: 4px; }
