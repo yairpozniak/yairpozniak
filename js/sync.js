@@ -186,3 +186,43 @@ export async function enablePush(id) {
   } catch { return 'error'; }
 }
 export const pushOn = id => !!sv().push?.[id] && pushSupport() === 'granted';
+
+// ---- files (photos, PDFs) ----
+// A file is split into text pieces of up to ~500KB, one document each:
+//   families/{code}/files/{fileId}_{i}   { d: base64 piece, n: number of pieces, mime }
+// so parents (and a new phone) can open what the kid attached.
+const PIECE = 700000;
+const b64 = blob => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1] || ''); r.onerror = () => rej(r.error); r.readAsDataURL(blob); });
+const fileDoc = (id, i) => fb.doc(db, 'families', S.familyCode, 'files', `${id}_${i}`);
+
+export async function uploadFile(id, blob, mime) {
+  if (!S?.familyCode || !navigator.onLine) return 0;
+  try {
+    await withTimeout(ready());
+    const s = await b64(blob);
+    const n = Math.max(1, Math.ceil(s.length / PIECE));
+    for (let i = 0; i < n; i++) await withTimeout(fb.setDoc(fileDoc(id, i), { d: s.slice(i * PIECE, (i + 1) * PIECE), n, mime }), 30000);
+    return n;
+  } catch { return 0; }
+}
+
+export async function downloadFile(id) {
+  if (!S?.familyCode) return null;
+  try {
+    await withTimeout(ready());
+    const first = await withTimeout(fb.getDoc(fileDoc(id, 0)), 20000);
+    if (!first.exists()) return null;
+    const { n, mime } = first.data();
+    const parts = [first.data().d];
+    for (let i = 1; i < n; i++) parts.push((await withTimeout(fb.getDoc(fileDoc(id, i)), 20000)).data().d);
+    const bin = atob(parts.join(''));
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return new Blob([bytes], { type: mime });
+  } catch { return null; }
+}
+
+export async function removeFile(id, n) {
+  if (!S?.familyCode || !n) return;
+  try { await ready(); for (let i = 0; i < n; i++) await fb.deleteDoc(fileDoc(id, i)); } catch { /* the job can live with leftovers */ }
+}

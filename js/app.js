@@ -6,7 +6,7 @@ import * as sync from './sync.js';
 import { icon, LOGO, MASCOT } from './icons.js';
 import { analyze, splitEvents } from './parse.js';
 import { extractFile } from './extract.js';
-const APP_VERSION = '0.14.0';
+const APP_VERSION = '0.15.0';
 import { APP_NAME, TYPES, SUBJECTS, SUBJECTS_MIDDLE, extraColor, THEMES, GRADES, CHEERS, DONE_CHEERS, pick } from './content.js';
 
 const S = load();
@@ -117,9 +117,45 @@ function render() {
   afterRender();
 }
 
+// ---------- files shared through the server ----------
+// The kid's phone uploads each attached file once (f.cloud = number of pieces);
+// other phones download it the first time it's opened, and keep a copy.
+const fileRec = id => { for (const e of Object.values(S.events)) { const f = (e.files || []).find(x => x.id === id); if (f) return f; } return null; };
+async function fileBlob(id, loud = false) {
+  const local = await getFile(id);
+  if (local) return local;
+  const f = fileRec(id);
+  if (!f?.cloud) return null;
+  if (loud) toast('מוריד את הקובץ…');
+  const b = await sync.downloadFile(id);
+  if (b) await putFile(id, b);
+  return b;
+}
+function dropFile(f) { delFile(f.id); if (f.cloud) sync.removeFile(f.id, f.cloud); }
+let sharing = false;
+async function shareFiles() {
+  if (sharing || !S.familyCode || isParent()) return;
+  sharing = true;
+  try {
+    const mine = S.sync?.mine || [];
+    for (const e of Object.values(S.events)) {
+      if (!mine.includes(e.kidId)) continue;
+      for (const f of e.files || []) {
+        if (f.cloud) continue;
+        const b = await getFile(f.id);
+        if (!b) continue;
+        const n = await sync.uploadFile(f.id, b, f.mime);
+        if (!n) return;
+        f.cloud = n;
+        save();
+      }
+    }
+  } finally { sharing = false; }
+}
+
 function afterRender() {
   document.querySelectorAll('[data-file]').forEach(async el => {
-    const b = await getFile(el.dataset.file);
+    const b = await fileBlob(el.dataset.file);
     if (b && el.tagName === 'IMG') el.src = URL.createObjectURL(b);
   });
 }
@@ -1141,8 +1177,9 @@ const actions = {
     delete e._for; delete e._t; delete e.found;
     const prev = S.events[e.id];
     S.events[e.id] = e;
-    if (prev) (prev.files || []).filter(f => !e.files.some(x => x.id === f.id)).forEach(f => delFile(f.id));
+    if (prev) (prev.files || []).filter(f => !e.files.some(x => x.id === f.id)).forEach(dropFile);
     if (e.planned) replan(k); else save();
+    shareFiles();
     draft = null;
     toast(isNew ? 'האירוע נשמר!' : 'השינויים נשמרו');
     go('eventPage', { id: e.id }, true);
@@ -1217,7 +1254,7 @@ const actions = {
     const doneN = Object.values(S.tasks).filter(t => t.eventId === e.id && t.done).length;
     confirmSheet(`${icon('trash')} למחוק את האירוע?`, `<p><b>${esc(e.title)}</b> · ${D.fmtShort(e.date)}</p><p>האירוע וכל תכנית הלימוד שלו יימחקו${doneN ? `, כולל ${doneN === 1 ? 'משימה אחת' : doneN + ' משימות'} שכבר ${G('סימנת', 'סימנת')}` : ''}. אי אפשר לבטל את זה.</p>`, 'כן, למחוק', () => {
       const k = kid();
-      (e.files || []).forEach(f => delFile(f.id));
+      (e.files || []).forEach(dropFile);
       Object.values(S.tasks).filter(t => t.eventId === e.id).forEach(t => delete S.tasks[t.id]);
       delete S.events[e.id];
       replan(k);
@@ -1353,8 +1390,8 @@ const actions = {
     document.querySelectorAll('.g-install').forEach(el => { el.innerHTML = c.outcome === 'accepted' ? `<p class="ok-note">${icon('check')} מותקן! מעכשיו פותחים את תכנוני מהאייקון.</p>` : installSteps(); });
   },
   'open-file': async el => {
-    const b = await getFile(el.dataset.id);
-    if (!b) { toast('הקובץ שמור רק בטלפון שבו צירפו אותו'); return; }
+    const b = await fileBlob(el.dataset.id, true);
+    if (!b) { toast(fileRec(el.dataset.id)?.cloud ? 'לא הצלחתי להוריד את הקובץ. כדאי לבדוק את החיבור לאינטרנט.' : 'הקובץ עוד לא עלה לשרת. הוא יעלה כשהטלפון שצירף אותו יתחבר לאינטרנט.'); return; }
     const url = URL.createObjectURL(b);
     if (el.dataset.mime.startsWith('image/')) openSheet(`<img class="full" src="${url}" alt="">`);
     else { const a = document.createElement('a'); a.href = url; a.target = '_blank'; a.rel = 'noopener'; a.click(); }
@@ -1561,6 +1598,8 @@ sync.init({ state: S, save, changed: onSync });
 onSave(() => sync.noteSave());
 if (S.me?.role === 'kid' && S.kids[S.me.kidId]) sync.markMine(S.me.kidId);
 sync.start();
+setTimeout(shareFiles, 4000);
+window.addEventListener('online', () => setTimeout(shareFiles, 3000));
 
 if ('serviceWorker' in navigator && !inFrame && location.protocol === 'https:') {
   // A new version takes over by itself; reload once so the screen shows it.
